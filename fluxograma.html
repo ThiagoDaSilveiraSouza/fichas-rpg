@@ -1,0 +1,481 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fluxograma — Fichas RPG</title>
+<style>*{box-sizing:border-box}body{font-family:Inter,system-ui,-apple-system,sans-serif;margin:0;color:#2b2118;background:linear-gradient(160deg,#f7f1e6,#efe6d8);min-height:100vh}
+header{margin:14px 16px 0;padding:14px 18px;background:rgba(255,255,255,.82);backdrop-filter:blur(14px);border:1px solid rgba(211,184,133,.7);border-radius:20px;box-shadow:0 14px 34px rgba(80,55,25,.12);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h1{font-size:19px;margin:0;color:#6f1f11;margin-right:auto;letter-spacing:-.02em}
+button{background:#0b6b4f;color:#fff;border:0;border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer;transition:.18s;box-shadow:0 4px 12px rgba(11,107,79,.22)}
+button:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(11,107,79,.28)}
+button.ghost{background:#fff;color:#6f1f11;border:1px solid #e0cda6;box-shadow:none}button.perigo{background:#9c2b1b}
+button.ativo{outline:3px solid #d3b885;background:#6f1f11;color:#fff}
+#paleta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 16px 0;padding:12px 16px;background:rgba(255,255,255,.66);backdrop-filter:blur(12px);border:1px solid rgba(211,184,133,.55);border-radius:18px}
+#paleta b{color:#6f1f11;font-size:14px}
+.artefato{display:flex;align-items:center;gap:8px;padding:9px 15px;background:#fff;border:1.5px dashed #d3b885;border-radius:14px;font-weight:700;font-size:14px;cursor:grab;user-select:none;touch-action:none;transition:.18s;box-shadow:0 4px 12px rgba(80,55,25,.07)}
+.artefato:hover{border-color:#0b6b4f;transform:translateY(-2px);box-shadow:0 10px 20px rgba(80,55,25,.13)}.artefato:active{cursor:grabbing}
+.mini{width:26px;height:20px;background:#fff;border:2px solid #6f1f11;flex:none}
+.mini.tela{border-radius:5px}.mini.decisao{border-radius:50%;height:24px}
+.mini.losango{transform:rotate(45deg) scale(.78)}.mini.iniciofim{border-radius:999px;background:#6f1f11}
+.dica{margin:10px 16px 0;padding:10px 16px;color:#5a4a38;font-size:13.5px;background:rgba(255,255,255,.5);border-radius:14px;line-height:1.55}
+#status{margin:8px 16px 0;padding:0 4px;color:#0b6b4f;font-weight:700;font-size:14px;min-height:20px}
+#quadro{position:relative;margin:6px 16px 16px;border-radius:22px;height:calc(100vh - 292px);min-height:460px;overflow:hidden;cursor:grab;touch-action:none;background:radial-gradient(circle,#d8c7b0 1.1px,transparent 1.1px) 0 0/24px 24px,linear-gradient(160deg,#fffdf8,#f8f1e3);border:1px solid rgba(211,184,133,.65);box-shadow:inset 0 1px 0 #fff,0 18px 40px rgba(80,55,25,.12)}
+#quadro.arrastando{cursor:grabbing}#quadro.soltando{outline:4px dashed #0b6b4f;outline-offset:-10px}
+#palco{position:absolute;left:0;top:0;width:8000px;height:4800px;transform-origin:0 0;border:3px dashed rgba(111,31,17,.55);border-radius:28px;background:rgba(255,255,255,.32)}
+#palco::before{content:'limite do quadro 8000 × 4800';position:absolute;left:14px;top:10px;color:rgba(111,31,17,.75);font-weight:700;font-size:18px}
+#selecao{position:absolute;border:2px solid #0b6b4f;background:rgba(11,107,79,.15);border-radius:8px;display:none;z-index:20;pointer-events:none}
+#minimapa{position:fixed;right:28px;bottom:28px;width:300px;height:180px;background:linear-gradient(160deg,rgba(43,33,24,.92),rgba(74,45,28,.94));border:1px solid rgba(211,184,133,.75);border-radius:18px;z-index:60;cursor:pointer;box-shadow:0 20px 44px rgba(43,33,24,.38),inset 0 1px 0 rgba(255,255,255,.16);overflow:hidden;backdrop-filter:blur(10px)}
+#minimapa::after{content:'MINIMAPA';position:absolute;left:12px;top:8px;font-size:10px;font-weight:800;letter-spacing:.18em;color:rgba(232,215,196,.85);pointer-events:none}
+#minimapa svg{width:100%;height:100%;position:static;display:block}
+#quadro.ctrl{cursor:move}
+body.tecla-ctrl:not(.editando),body.tecla-ctrl:not(.editando) *{cursor:move!important}
+body.tecla-shift:not(.tecla-ctrl):not(.editando),body.tecla-shift:not(.tecla-ctrl):not(.editando) *{cursor:crosshair!important}
+body.arrastando-artefato,body.arrastando-artefato *{cursor:grabbing!important}
+body.movendo-quadro,body.movendo-quadro *{cursor:grabbing!important}
+body.selecionando,body.selecionando *{cursor:crosshair!important}
+body.editando input{cursor:text!important}
+svg#setas{position:absolute;inset:0;width:8000px;height:4800px;overflow:visible}
+.caixa{position:absolute;padding:12px 16px;background:linear-gradient(180deg,#fff,#fffaf0);border:2px solid #d3b885;box-shadow:0 12px 26px rgba(80,55,25,.14);cursor:grab;user-select:none;text-align:center;font-weight:700;line-height:1.3;display:flex;flex-direction:column;justify-content:center;transition:box-shadow .18s,border-color .18s}
+.caixa:hover{box-shadow:0 18px 34px rgba(80,55,25,.2);border-color:#b98f4e}
+.caixa small{display:block;font-weight:500;color:#7a6a55;margin-top:4px;font-size:12px}
+.caixa.sel{border-color:#0b6b4f;outline:3px solid rgba(11,107,79,.3)}
+.caixa.origem{outline:4px solid #d3b885}
+.caixa.tela{width:190px;min-height:64px;border-radius:18px}
+.caixa.decisao{width:160px;height:160px;border-radius:50%;padding:22px}
+.caixa.losango{width:190px;height:140px;border:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:#f7ead2;padding:34px 48px;filter:drop-shadow(0 10px 16px rgba(80,55,25,.2))}
+.caixa.losango.sel{outline:0;background:#dcefe6}
+.caixa.iniciofim{width:190px;min-height:60px;border-radius:999px;background:linear-gradient(135deg,#7d2718,#571809);color:#f4f0eb;border-color:#6f1f11}
+.caixa.iniciofim small{color:#e8d7c4}
+.caixa input{font:inherit;text-align:center;border:2px solid #0b6b4f;border-radius:10px;padding:6px;width:100%}
+line{stroke:#6f1f11;stroke-width:2.5;cursor:pointer}line:hover{stroke:#9c2b1b;stroke-width:6}
+.fantasma{position:fixed;z-index:70;pointer-events:none;opacity:.88;transform:translate(-50%,-50%)}
+/* Barra lateral flutuante */
+#barra{position:fixed;left:14px;top:14px;bottom:14px;width:302px;z-index:80;overflow-y:auto;padding:16px;background:rgba(255,253,248,.9);backdrop-filter:blur(16px);border:1px solid rgba(211,184,133,.75);border-radius:22px;box-shadow:0 22px 48px rgba(80,55,25,.2)}
+#barra header,#barra #paleta,#barra .dica,#barra #status{margin:0;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
+#barra header{display:block}#barra h1{font-size:20px;margin:0 0 6px}
+#barra .sub{color:#7a6a55;font-size:13px;line-height:1.45;margin:0 0 14px}
+#barra h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6f1f11;margin:18px 0 9px}
+#barra .acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#barra .acoes button,#barra .acoes label{text-align:center}
+#barra #comoUsar{width:100%;margin-bottom:4px}
+#paleta{display:grid;gap:9px}
+.artefato{align-items:flex-start}
+.artefato .txt b{display:block;font-size:14px}
+.artefato .txt small{display:block;color:#7a6a55;font-weight:500;font-size:12px;line-height:1.4;margin-top:2px}
+.dica{font-size:12.5px}
+#status{margin-top:12px!important}
+#quadro{position:fixed;inset:0;margin:0;height:auto;min-height:0;border-radius:0;border:0}
+#modalAjuda{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(43,33,24,.55);backdrop-filter:blur(6px)}
+#modalAjuda.aberto{display:flex}
+#modalAjuda .cartao{max-width:680px;max-height:88vh;overflow:auto;background:#fffdf8;border:1px solid #d3b885;border-radius:22px;padding:26px 28px;box-shadow:0 30px 70px rgba(0,0,0,.35);line-height:1.55}
+#modalAjuda h2{color:#6f1f11;margin:0 40px 8px 0}
+#modalAjuda h3{color:#6f1f11;margin:18px 0 6px}
+#modalAjuda li{margin:5px 0}
+#fecharAjuda{float:right}
+@media(max-width:700px){#barra{width:250px}}
+
+/* Barra sem sobrepor: area extra a esquerda, abrir/fechar, icones, grupos */
+:root{--barra:302px}
+body.barra-fechada{--barra:72px}
+#barra{left:0;top:0;bottom:0;width:var(--barra);border-radius:0 22px 22px 0;transition:width .25s ease;padding:16px 14px}
+#quadro{left:var(--barra);right:0;top:0;bottom:0;transition:left .25s ease}
+#alternarBarra{position:absolute;right:12px;top:14px;width:38px;height:38px;padding:0;border-radius:12px;font-size:17px}
+#barra .cabecalho{padding-right:46px}
+body.barra-fechada #barra .cabecalho{padding-right:0;text-align:center}
+body.barra-fechada #barra h1{font-size:22px}
+body.barra-fechada #barra h1 .rotulo,body.barra-fechada #barra .sub,body.barra-fechada #barra .rotulo,body.barra-fechada #barra .artefato .txt,body.barra-fechada #barra .dica,body.barra-fechada #barra #status,body.barra-fechada .grupo-cab .chev{display:none}
+body.barra-fechada #alternarBarra{position:static;margin:0 auto 10px}
+#barra .acoes button,#barra .acoes label{display:flex;align-items:center;gap:7px;justify-content:flex-start}
+#barra .acoes .icone{font-size:16px;flex:none;width:20px;text-align:center}
+body.barra-fechada #barra .acoes{grid-template-columns:1fr}
+body.barra-fechada #barra .acoes button,body.barra-fechada #barra .acoes label{justify-content:center;padding:10px 0}
+body.barra-fechada #comoUsar{padding:10px 0}
+.grupo{margin-top:14px}
+.grupo-cab{width:100%;display:flex;align-items:center;gap:8px;background:none;color:#6f1f11;box-shadow:none;padding:8px 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.grupo-cab:hover{transform:none;box-shadow:none;background:rgba(211,184,133,.22)}
+.grupo-cab .chev{margin-left:auto;transition:transform .2s}
+.grupo.fechado .grupo-cab .chev{transform:rotate(-90deg)}
+.grupo.fechado .grupo-corpo{display:none}
+body.barra-fechada .grupo-cab{justify-content:center;padding:8px 0;font-size:16px}
+body.barra-fechada .artefato{justify-content:center;padding:12px 0}
+@media(max-width:700px){:root{--barra:250px}body.barra-fechada{--barra:64px}}
+/* Minimizada: sem scroll, grade de icones alinhada */
+body.barra-fechada{--barra:88px}
+body.barra-fechada #barra{overflow:hidden;padding:10px 8px;display:flex;flex-direction:column;align-items:center}
+body.barra-fechada #barra header{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+body.barra-fechada #alternarBarra{width:40px;height:36px;margin:0;border-radius:11px;display:grid;place-items:center}
+body.barra-fechada #barra h1{margin:0;font-size:20px;line-height:1;height:24px;display:grid;place-items:center}
+body.barra-fechada #comoUsar{width:40px;height:36px;padding:0;display:grid;place-items:center;border-radius:11px}
+body.barra-fechada .grupo{margin-top:8px;width:100%}
+body.barra-fechada .grupo-cab{height:30px;padding:0;display:grid;place-items:center;border-radius:10px;font-size:15px}
+body.barra-fechada #barra .acoes{display:grid;grid-template-columns:repeat(2,32px);gap:6px;justify-content:center;margin-top:6px}
+body.barra-fechada #barra .acoes button,body.barra-fechada #barra .acoes label{width:32px;height:32px;padding:0!important;display:grid;place-items:center;border-radius:10px}
+body.barra-fechada #barra .acoes .icone{width:auto;font-size:15px;line-height:1}
+body.barra-fechada #paleta{display:grid;grid-template-columns:repeat(2,32px);gap:6px;justify-content:center;margin-top:6px}
+body.barra-fechada .artefato{width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:10px}
+body.barra-fechada .artefato .mini{width:18px;height:14px}
+body.barra-fechada .artefato .mini.decisao{height:18px}
+@media(max-width:700px){body.barra-fechada{--barra:80px}}
+</style></head><body>
+<aside id="barra"><header class="cabecalho"><button id="alternarBarra" class="ghost" title="Abrir/fechar barra lateral" aria-label="Abrir/fechar barra lateral">«</button><h1>🎲<span class="rotulo"> Fluxo do usuário</span></h1><p class="sub">Fichas RPG — desenhe o caminho do usuário. Toda alteração salva sozinha neste navegador.</p>
+<button id="comoUsar" title="Como usar o fluxograma"><span class="icone">?</span><span class="rotulo"> Como usar o fluxograma</span></button></header>
+<section class="grupo" data-grupo="acoes"><button class="grupo-cab" title="Ações"><span>⚙️</span><span class="rotulo">Ações</span><span class="chev">▾</span></button><div class="grupo-corpo"><div class="acoes">
+<button id="ligar" class="ghost" title="Ligar: linha entre dois artefatos"><span class="icone">➜</span><span class="rotulo">Ligar</span></button>
+<button id="apagar" class="perigo" title="Apagar selecionada"><span class="icone">🗑</span><span class="rotulo">Apagar</span></button>
+<button id="desfazer" class="ghost" title="Desfazer (Ctrl+Z)"><span class="icone">↩</span><span class="rotulo">Desfazer</span></button>
+<button id="exportar" class="ghost" title="Exportar JSON"><span class="icone">⬇</span><span class="rotulo">Exportar</span></button>
+<label class="ghost" title="Importar JSON" style="border:1px solid #d3b885;border-radius:999px;padding:7px 14px;font-weight:700;color:#6f1f11;cursor:pointer"><span class="icone">⬆</span><span class="rotulo">Importar</span><input id="importar" type="file" accept=".json" hidden></label>
+<button id="zoomMenos" class="ghost" title="Diminuir zoom"><span class="icone">−</span><span class="rotulo">Zoom</span></button><button id="zoomMais" class="ghost" title="Aumentar zoom"><span class="icone">+</span><span class="rotulo">Zoom</span></button>
+<button id="centrar" class="ghost" title="Centrar vista"><span class="icone">◎</span><span class="rotulo">Centrar</span></button><button id="reset" class="ghost" title="Restaurar fluxo inicial"><span class="icone">⟲</span><span class="rotulo">Restaurar</span></button></div></div></section>
+<section class="grupo" data-grupo="artefatos"><button class="grupo-cab" title="Artefatos — arraste ou clique"><span>🧩</span><span class="rotulo">Artefatos</span><span class="chev">▾</span></button><div class="grupo-corpo"><div id="paleta">
+<div class="artefato" data-tipo="tela" title="Tela / etapa — arraste ou clique"><span class="mini tela"></span><span class="txt"><b>Tela / etapa</b><small>Uma tela ou passo do usuário, ex.: landing, modal, criar ficha.</small></span></div>
+<div class="artefato" data-tipo="decisao" title="Círculo / decisão — arraste ou clique"><span class="mini decisao"></span><span class="txt"><b>Círculo / decisão</b><small>Pergunta que ramifica o caminho, ex.: já tem conta? sim / não.</small></span></div>
+<div class="artefato" data-tipo="losango" title="Losango / condição — arraste ou clique"><span class="mini losango"></span><span class="txt"><b>Losango / condição</b><small>Regra que precisa ser verdade para seguir, ex.: ficha compartilhada com o mestre.</small></span></div>
+<div class="artefato" data-tipo="iniciofim" title="Início / fim — arraste ou clique"><span class="mini iniciofim"></span><span class="txt"><b>Início / fim</b><small>Onde o fluxo começa ou termina, ex.: entra no site, jogando com o grupo.</small></span></div></div></div></section>
+<section class="grupo" data-grupo="atalhos"><button class="grupo-cab" title="Atalhos rápidos"><span>⌨️</span><span class="rotulo">Atalhos rápidos</span><span class="chev">▾</span></button><div class="grupo-corpo"><div class="dica">Arraste artefato da paleta · <b>Ctrl+arrastar</b> move o quadro inteiro · <b>Shift+arrastar</b> caixa de seleção · <b>rodinha</b> zoom · <b>Ctrl+Z</b> desfazer · <b>Ctrl+A</b> selecionar tudo · <b>Delete</b> apagar · <b>Esc</b> limpar seleção · duplo clique altera artefato · clique numa linha remove · barra lateral abre/fecha no botão « » e os grupos abrem/fecham clicando no título; fechada, os ícones continuam utilizáveis.</div></div></section>
+<div id="status"></div></aside>
+<div id="quadro"><div id="selecao"></div><div id="palco"><svg id="setas"><defs><marker id="ponta" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#6f1f11"/></marker></defs></svg><div id="caixas"></div></div></div><div id="minimapa" title="Minimapa: clique para ir ao ponto"><svg id="miniSvg" viewBox="0 0 8000 4800" preserveAspectRatio="none"></svg></div></div>
+<div id="modalAjuda" role="dialog" aria-modal="true" aria-labelledby="tituloAjuda"><div class="cartao">
+<button id="fecharAjuda" class="ghost">✕ Fechar</button>
+<h2 id="tituloAjuda">Como usar o fluxograma</h2>
+<p>Monte o caminho do usuário arrastando artefatos da barra lateral para o quadro e ligando um ao outro. Tudo salva sozinho.</p>
+<h3>Para que serve cada artefato</h3><ul>
+<li><b>Tela / etapa (retângulo):</b> uma tela ou passo, ex.: landing, modal de login, criar ficha.</li>
+<li><b>Círculo / decisão:</b> pergunta que ramifica, ex.: já tem conta? sim / não.</li>
+<li><b>Losango / condição:</b> regra para poder seguir, ex.: ficha compartilhada com o mestre.</li>
+<li><b>Início / fim (pílula escura):</b> onde o fluxo começa ou termina.</li>
+<li><b>Linha com seta:</b> o caminho de um artefato para o próximo. Clique numa linha para remover.</li></ul>
+<h3>Editar</h3><ul>
+<li>Arraste da paleta e solte onde quiser, ou clique no artefato para criar no centro.</li>
+<li>Duplo clique em qualquer artefato altera título, detalhe e tipo; salva a cada tecla.</li>
+<li>Botão <b>Ligar</b>: clique na origem, depois no destino.</li>
+<li>Arraste um artefato para mover; <b>Shift+arrastar</b> seleciona vários e arrastar um move todos.</li></ul>
+<h3>Tela e atalhos</h3><ul>
+<li><b>Ctrl+arrastar</b> (ou arrastar fora das caixas) move o quadro; rodinha do mouse dá zoom.</li>
+<li>Minimapa no canto inferior direito: clique ou arraste para ir ao ponto.</li>
+<li><b>Ctrl+Z</b> desfazer · <b>Ctrl+Y</b> refazer · <b>Ctrl+A</b> selecionar tudo · <b>Delete</b> apagar · <b>Esc</b> limpar seleção.</li>
+<li>Exportar JSON guarda uma cópia; Importar traz de volta. Se aparecer aviso de que não conseguiu salvar neste painel, exporte o JSON para não perder o desenho.</li><li>Barra lateral não cobre o quadro: abre/fecha no botão « », fechada vira ícones utilizáveis, e cada grupo (Ações, Artefatos, Atalhos) abre/fecha clicando no título. O estado fica salvo.</li></ul>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const TAM={tela:[190,64],decisao:[160,160],losango:[190,140],iniciofim:[190,60]};
+const NOME={tela:'Nova etapa',decisao:'Decisão?',losango:'Condição?',iniciofim:'Início / fim'};
+const INICIAL={nos:[
+{id:'inicio',t:'Início',s:'',x:40,y:80,tipo:'iniciofim'},
+{id:'landing',t:'Landing page',s:'hero com vídeo',x:40,y:360,tipo:'tela'},{id:'entrar',t:'Clica Entrar',s:'topo, hero ou CTA',x:300,y:360,tipo:'tela'},
+{id:'modal',t:'Modal de login',s:'Entrar com Google / demo',x:560,y:360,tipo:'tela'},{id:'google',t:'Login Google',s:'autoriza uma vez',x:820,y:360,tipo:'tela'},
+{id:'app',t:'App: Minhas fichas e jogos',s:'landing sai da tela',x:1080,y:360,tipo:'tela'},
+{id:'criar-ficha',t:'Criar ficha',s:'nome + classe, loading',x:1080,y:120,tipo:'tela'},{id:'abrir-ficha',t:'Abrir / editar ficha',s:'salvar, excluir, selecionar várias',x:1080,y:600,tipo:'tela'},
+{id:'criar-jogo',t:'Criar jogo',s:'vira mestre',x:1340,y:120,tipo:'tela'},{id:'convidar',t:'Convidar jogadores',s:'e-mail + papel',x:1340,y:360,tipo:'tela'},
+{id:'demo',t:'Modo demo',s:'sem conta, dados locais',x:560,y:620,tipo:'decisao'}],
+setas:[['inicio','landing'],['landing','entrar'],['entrar','modal'],['modal','google'],['google','app'],['app','criar-ficha'],['app','abrir-ficha'],['app','criar-jogo'],['criar-jogo','convidar'],['modal','demo'],['demo','app']]};
+// Persistencia robusta: formato antigo (estado puro em 'fluxo-fichas') continua lido, nada e apagado.
+// Meta separada guarda revisao/hora para uma instancia antiga nao sobrescrever edicao nova.
+// Se o painel bloquear o armazenamento, o estado vai tambem no endereco (#f=...) e no IndexedDB,
+// e o status avisa a verdade em vez de fingir que salvou.
+const CHAVE='fluxo-fichas',META='fluxo-fichas-meta';
+let minhaRev=0,meuTs=0,sujo=false,storageOk=true,interagiu=false,syncPendente=null;
+const lerRaw=k=>{try{return localStorage.getItem(k)}catch(e){storageOk=false;return null}};
+const lerMeta=()=>{try{return JSON.parse(lerRaw(META)||'{}')}catch(e){return{}}};
+let estado;{const raw=lerRaw(CHAVE);const meta=lerMeta();
+ minhaRev=meta.rev||0;meuTs=meta.ts||0;
+ try{estado=raw?JSON.parse(raw):null}catch(e){estado=null;
+  try{localStorage.setItem(CHAVE+'-backup-'+Date.now(),raw)}catch(_){}} // nao perde o que havia
+ if(!estado||!Array.isArray(estado.nos))estado=JSON.parse(JSON.stringify(INICIAL));
+ // reserva no endereco: so vence se for mais nova que o armazenamento
+ try{const m=location.hash.match(/#f=([A-Za-z0-9\-_]+)/);
+  if(m){const h=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));
+   if(h&&h.estado&&Array.isArray(h.estado.nos)&&(h.ts||0)>meuTs){estado=h.estado;meuTs=h.ts;sujo=true}}}catch(e){}}
+estado.nos.forEach(n=>n.tipo=n.tipo||'tela');
+let sel=null,selecionados=new Set(),ligando=false,origem=null,panX=0,panY=0,zoom=1,historico=[],refazer=[];
+const LARG=8000,ALT=4800;
+try{const v=JSON.parse(localStorage.getItem('fluxo-fichas-vista')||'{}');
+ if(isFinite(v.panX))panX=v.panX;if(isFinite(v.panY))panY=v.panY;
+ if(isFinite(v.zoom))zoom=Math.min(2,Math.max(.1,v.zoom));
+ if(Array.isArray(v.selecionados))selecionados=new Set(v.selecionados.filter(id=>estado.nos.some(n=>n.id===id)));
+ sel=[...selecionados].at(-1)||null}catch(e){}
+const salvarVista=()=>{try{localStorage.setItem('fluxo-fichas-vista',JSON.stringify({panX,panY,zoom,selecionados:[...selecionados]}))}catch(e){}};
+let hashTimer=null;
+const gravarHash=()=>{try{
+ const s=btoa(unescape(encodeURIComponent(JSON.stringify({ts:meuTs,estado})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ history.replaceState(null,'','#f='+s)}catch(e){}};
+const salvarHash=agora=>{clearTimeout(hashTimer);if(agora)gravarHash();else hashTimer=setTimeout(gravarHash,350)};
+const salvarIDB=()=>{try{if(!window.indexedDB)return;
+ const req=indexedDB.open('fluxo-fichas-db',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('kv');
+ req.onsuccess=()=>{try{req.result.transaction('kv','readwrite').objectStore('kv').put({ts:meuTs,estado},CHAVE)}catch(e){}}}catch(e){}};
+const salvar=()=>{interagiu=true;sujo=true;
+ // outra instancia salvou versao mais nova? nao sobrescreve: adota a dela
+ const meta=lerMeta();
+ if((meta.rev||0)>minhaRev){const raw=lerRaw(CHAVE);
+  try{const novo=JSON.parse(raw);if(novo&&Array.isArray(novo.nos)){
+   estado=novo;estado.nos.forEach(n=>n.tipo=n.tipo||'tela');
+   minhaRev=meta.rev;meuTs=meta.ts||meuTs;sujo=false;desenhar();
+   status('Outra janela tinha uma versão mais nova — carreguei ela para não sobrescrever.');return false}}catch(e){}}
+ meuTs=Date.now();const txt=JSON.stringify(estado);
+ try{localStorage.setItem(CHAVE,txt);
+  localStorage.setItem(META,JSON.stringify({rev:minhaRev+1,ts:meuTs}));
+  if(localStorage.getItem(CHAVE)!==txt)throw new Error('leitura de volta diferente');
+  minhaRev++;sujo=false;storageOk=true;
+ }catch(e){storageOk=false;salvarHash(true);
+  const aviso='⚠️ Não consegui salvar neste painel (armazenamento bloqueado). Guardei no endereço da página; para não perder, use Exportar JSON.';
+  try{status(aviso)}catch(_){}setTimeout(()=>status(aviso),0)}
+ salvarHash();salvarIDB();salvarVista();
+ return storageOk};
+// so salva ao fechar se houve alteracao nao gravada: instancia antiga parada nao apaga edicao nova
+window.addEventListener('beforeunload',()=>{if(sujo)salvar();salvarHash(true)});
+window.addEventListener('storage',e=>{if(e.key!==CHAVE||!e.newValue)return;
+ const meta=lerMeta();if((meta.rev||0)<=minhaRev)return;
+ try{const novo=JSON.parse(e.newValue);if(!novo||!Array.isArray(novo.nos))return;
+  const editando=document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)&&document.activeElement.closest('.caixa');
+  if(editando){syncPendente={novo,meta};return}
+  estado=novo;estado.nos.forEach(n=>n.tipo=n.tipo||'tela');
+  minhaRev=meta.rev;meuTs=meta.ts||meuTs;sujo=false;desenhar()}catch(_){}});
+// reserva IndexedDB: se o armazenamento principal veio vazio/bloqueado, recupera dela
+try{if(window.indexedDB){const req=indexedDB.open('fluxo-fichas-db',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('kv');
+ req.onsuccess=()=>{try{const g=req.result.transaction('kv').objectStore('kv').get(CHAVE);
+  g.onsuccess=()=>{const v=g.result;
+   if(v&&v.estado&&Array.isArray(v.estado.nos)&&(v.ts||0)>meuTs&&!interagiu){
+    estado=v.estado;estado.nos.forEach(n=>n.tipo=n.tipo||'tela');meuTs=v.ts;desenhar()}}}catch(e){}}}}catch(e){}
+const status=t=>{$('status').textContent=t};
+const guardar=()=>{historico.push(JSON.stringify(estado));if(historico.length>40)historico.shift();refazer=[]};
+const guardarSnapshot=snap=>{historico.push(snap);if(historico.length>40)historico.shift();refazer=[]};
+const aplicarVista=()=>{$('palco').style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;salvarVista();desenharMini()};
+function desenharMini(){const m=$('miniSvg');if(!m)return;m.innerHTML='';
+ const ns='http://www.w3.org/2000/svg';
+ const mk=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);m.appendChild(e);return e};
+ const defs=mk('defs',{});defs.innerHTML='<linearGradient id="miniBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2a1d"/><stop offset="1" stop-color="#241a12"/></linearGradient><filter id="miniGlow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity="0.45"/></filter>';
+ mk('rect',{width:LARG,height:ALT,fill:'url(#miniBg)'});
+ const pos=id=>estado.nos.find(n=>n.id===id);
+ estado.setas.forEach(([a,b])=>{const A=pos(a),B=pos(b);if(!A||!B)return;
+  const[x1,y1]=centro(A),[x2,y2]=centro(B);
+  mk('line',{x1,y1,x2,y2,stroke:'rgba(211,184,133,.42)','stroke-width':20,'stroke-linecap':'round'})});
+ const cores={tela:'#f7ead2',decisao:'#dcefe6',losango:'#f3d9a4',iniciofim:'#a63a24'};
+ estado.nos.forEach(n=>{const[w,h]=TAM[n.tipo]||TAM.tela;const selN=selecionados.has(n.id);
+  const fill=selN?'#18a374':(cores[n.tipo]||cores.tela);
+  const comum={fill,stroke:selN?'#bff0dc':'rgba(255,255,255,.72)','stroke-width':selN?30:14,filter:'url(#miniGlow)'};
+  if(n.tipo==='decisao')mk('circle',{cx:n.x+w/2,cy:n.y+h/2,r:w/2,...comum});
+  else if(n.tipo==='losango')mk('polygon',{points:`${n.x+w/2},${n.y} ${n.x+w},${n.y+h/2} ${n.x+w/2},${n.y+h} ${n.x},${n.y+h/2}`,...comum});
+  else mk('rect',{x:n.x,y:n.y,width:w,height:h,rx:n.tipo==='iniciofim'?h/2:34,...comum});
+  if(n.tipo==='tela')mk('rect',{x:n.x+26,y:n.y+h/2-13,width:Math.min(110,w-52),height:26,rx:13,fill:selN?'rgba(255,255,255,.85)':'rgba(111,31,17,.42)'})});
+ const q=$('quadro').getBoundingClientRect();
+ mk('rect',{x:-panX/zoom,y:-panY/zoom,width:q.width/zoom,height:q.height/zoom,rx:46,
+  fill:'rgba(24,163,116,.16)',stroke:'#2ee6a8','stroke-width':34});
+ mk('rect',{x:-panX/zoom,y:-panY/zoom,width:q.width/zoom,height:q.height/zoom,rx:46,
+  fill:'none',stroke:'rgba(255,255,255,.75)','stroke-width':10})}
+const centro=n=>{const[w,h]=TAM[n.tipo]||TAM.tela;return[n.x+w/2,n.y+h/2]};
+function desenhar(){
+ $('caixas').innerHTML='';const svg=$('setas');svg.querySelectorAll('line').forEach(e=>e.remove());
+ const pos=id=>estado.nos.find(n=>n.id===id);
+ estado.setas.forEach(([a,b],i)=>{const A=pos(a),B=pos(b);if(!A||!B)return;
+  const[x1,y1]=centro(A),[x2,y2]=centro(B);
+  const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+  l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2);
+  l.setAttribute('marker-end','url(#ponta)');
+  l.addEventListener('pointerdown',e=>e.stopPropagation());
+  l.onclick=()=>{guardar();estado.setas.splice(i,1);salvar();desenhar();status('Linha removida. Desfazer volta.')};
+  svg.appendChild(l);});
+ estado.nos.forEach(n=>{const d=document.createElement('div');
+  d.className='caixa '+n.tipo+(selecionados.has(n.id)?' sel':'')+(origem===n.id?' origem':'');
+  d.dataset.id=n.id;d.style.left=n.x+'px';d.style.top=n.y+'px';
+  d.innerHTML='<span></span>'+(n.s?'<small></small>':'');
+  d.querySelector('span').textContent=n.t;if(n.s)d.querySelector('small').textContent=n.s;
+  d.onpointerdown=e=>{
+   if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+   e.stopPropagation();
+   if(e.ctrlKey||e.metaKey){iniciarPan(e);return}
+   if(e.shiftKey){selecionados.has(n.id)?selecionados.delete(n.id):selecionados.add(n.id);sel=n.id;salvarVista();desenhar();return}
+   if(!selecionados.has(n.id)){selecionados=new Set([n.id])}sel=n.id;salvarVista();
+   if(ligando){
+    if(!origem){origem=n.id;status('Origem: '+n.t+' — agora clique no destino.');desenhar();return}
+    if(origem!==n.id){
+     if(estado.setas.some(([a,b])=>a===origem&&b===n.id))status('Essa linha já existe.');
+     else{guardar();estado.setas.push([origem,n.id]);salvar();status('Linha criada.')}
+    }
+    origem=null;ligando=false;$('ligar').classList.remove('ativo');desenhar();return}
+   const r=$('quadro').getBoundingClientRect();
+   const inicioX=(e.clientX-r.left-panX)/zoom,inicioY=(e.clientY-r.top-panY)/zoom;
+   const grupo=estado.nos.filter(x=>selecionados.has(x.id)).map(x=>({x,ox:x.x,oy:x.y}));
+   const antes=JSON.stringify(estado);let moveu=false;
+   try{d.setPointerCapture(e.pointerId)}catch(_){}
+   d.onpointermove=ev=>{let ddx=(ev.clientX-r.left-panX)/zoom-inicioX,ddy=(ev.clientY-r.top-panY)/zoom-inicioY;
+    if(!moveu&&Math.hypot(ddx,ddy)<3)return;
+    if(!moveu){moveu=true;document.body.classList.add('arrastando-artefato')}
+    grupo.forEach(({x,ox,oy})=>{const[w,h]=TAM[x.tipo]||TAM.tela;
+     x.x=Math.min(LARG-w,Math.max(0,ox+ddx));x.y=Math.min(ALT-h,Math.max(0,oy+ddy));
+     const el=document.querySelector(`.caixa[data-id="${x.id}"]`);if(el){el.style.left=x.x+'px';el.style.top=x.y+'px'}});
+    salvar();desenharSetas()};
+   const fimArrasto=()=>{d.onpointermove=null;d.onpointerup=null;d.onpointercancel=null;
+    document.body.classList.remove('arrastando-artefato');
+    if(moveu){guardarSnapshot(antes);salvar();status('Movido. Ctrl+Z desfaz.');desenhar()}}; // sem redesenhar no clique seco: preserva duplo clique
+   d.onpointerup=fimArrasto;d.onpointercancel=fimArrasto;
+   document.querySelectorAll('.caixa').forEach(c=>c.classList.toggle('sel',selecionados.has(c.dataset.id)));};
+  d.ondblclick=e=>{e.stopPropagation();editar(d,n)};
+  $('caixas').appendChild(d);});
+ desenharMini();
+}
+function editar(d,n){
+ d.classList.add('editando');
+ d.innerHTML='<input><input placeholder="detalhe (opcional)" style="margin-top:6px;font-size:13px"><select style="margin-top:6px;font-size:13px;width:100%"><option value="tela">Tela / etapa</option><option value="decisao">Círculo / decisão</option><option value="losango">Losango</option><option value="iniciofim">Início / fim</option></select>';
+ const[i1,i2]=d.querySelectorAll('input');const selTipo=d.querySelector('select');
+ i1.value=n.t;i2.value=n.s||'';selTipo.value=n.tipo||'tela';i1.focus();i1.select();
+ const antes=JSON.stringify(estado),origT=n.t,origS=n.s||'',origTipo=n.tipo||'tela';
+ let feito=false,alterou=false;
+ const atual=()=>estado.nos.find(x=>x.id===n.id)||n; // nunca edita objeto velho fora do estado
+ const sincronizar=()=>{ // salva dinâmico a cada tecla, sem redesenhar (não perde o foco)
+  if(!alterou){alterou=true;guardarSnapshot(antes)}
+  const a=atual();a.t=i1.value;a.s=i2.value;a.tipo=selTipo.value;
+  if(salvar())status('Salvo ✓')};
+ const fim=ok=>{if(feito)return;feito=true;const a=atual();
+  if(ok){a.t=i1.value.trim()||origT;a.s=i2.value.trim();a.tipo=selTipo.value;
+   if(salvar())status('Salvo ✓')}
+  else{a.t=origT;a.s=origS;a.tipo=origTipo;salvar();status('Edição cancelada.')}
+  salvarHash(true);
+  if(syncPendente){estado=syncPendente.novo;estado.nos.forEach(x=>x.tipo=x.tipo||'tela');
+   minhaRev=syncPendente.meta.rev||minhaRev;meuTs=syncPendente.meta.ts||meuTs;syncPendente=null;sujo=false}
+  desenhar()};
+ [i1,i2].forEach(i=>{
+  i.addEventListener('input',sincronizar);
+  i.onkeydown=e=>{if(e.key==='Enter')fim(true);if(e.key==='Escape')fim(false);e.stopPropagation()};
+  i.onpointerdown=e=>e.stopPropagation()});
+ selTipo.addEventListener('change',sincronizar);selTipo.onpointerdown=e=>e.stopPropagation();selTipo.onkeydown=e=>{if(e.key==='Enter')fim(true);if(e.key==='Escape')fim(false);e.stopPropagation()};
+ d.addEventListener('focusout',()=>setTimeout(()=>{if(!d.contains(document.activeElement))fim(true)},50));
+}
+function desenharSetas(){const svg=$('setas');svg.querySelectorAll('line').forEach((l,i)=>{
+ const[a,b]=estado.setas[i]||[];const A=estado.nos.find(n=>n.id===a),B=estado.nos.find(n=>n.id===b);
+ if(A&&B){const[x1,y1]=centro(A),[x2,y2]=centro(B);
+  l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2)}})}
+function criar(tipo,x,y){
+ guardar();const[w,h]=TAM[tipo];
+ const n={id:'n'+Date.now()+Math.floor(Math.random()*999),t:NOME[tipo],s:'',tipo,
+  x:Math.min(LARG-w,Math.max(0,x-w/2)),y:Math.min(ALT-h,Math.max(0,y-h/2))};
+ estado.nos.push(n);sel=n.id;selecionados=new Set([n.id]);salvar();desenhar();
+ status('Artefato criado — duplo clique para renomear.');
+ const d=document.querySelector(`.caixa[data-id="${n.id}"]`);if(d)editar(d,n);
+ return n;
+}
+const paraPalco=(cx,cy)=>{const r=$('quadro').getBoundingClientRect();
+ return[(cx-r.left-panX)/zoom,(cy-r.top-panY)/zoom]};
+// Paleta: arrastar e soltar (pointer, funciona mouse e toque) + clique cria no centro da vista
+document.querySelectorAll('.artefato').forEach(a=>{
+ a.addEventListener('pointerdown',e=>{
+  e.preventDefault();const tipo=a.dataset.tipo,sx=e.clientX,sy=e.clientY;let arrastou=false;
+  const fant=document.createElement('div');fant.className='caixa '+tipo+' fantasma';
+  fant.textContent=NOME[tipo];fant.style.display='none';document.body.appendChild(fant);
+  const mover=ev=>{if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>6)arrastou=true;
+   if(arrastou){fant.style.display='flex';fant.style.left=ev.clientX+'px';fant.style.top=ev.clientY+'px';
+    const r=$('quadro').getBoundingClientRect();
+    $('quadro').classList.toggle('soltando',ev.clientX>r.left&&ev.clientX<r.right&&ev.clientY>r.top&&ev.clientY<r.bottom)}};
+  const soltar=ev=>{document.removeEventListener('pointermove',mover);
+   document.removeEventListener('pointerup',soltar);fant.remove();$('quadro').classList.remove('soltando');
+   const r=$('quadro').getBoundingClientRect();
+   if(arrastou&&ev.clientX>r.left&&ev.clientX<r.right&&ev.clientY>r.top&&ev.clientY<r.bottom){
+    const[x,y]=paraPalco(ev.clientX,ev.clientY);criar(tipo,x,y)}
+   else if(!arrastou){const[x,y]=paraPalco(r.left+r.width/2,r.top+r.height/2);
+    criar(tipo,x+(Math.random()*80-40),y+(Math.random()*80-40))}};
+  document.addEventListener('pointermove',mover);
+  document.addEventListener('pointerup',soltar);});
+});
+$('ligar').onclick=e=>{ligando=!ligando;origem=null;e.target.classList.toggle('ativo',ligando);
+ status(ligando?'Clique no artefato de origem, depois no destino.':'');desenhar()};
+function apagarSelecionados(){if(!selecionados.size)return status('Selecione um artefato primeiro.');
+ guardar();const q=selecionados.size;
+ estado.nos=estado.nos.filter(n=>!selecionados.has(n.id));
+ estado.setas=estado.setas.filter(([a,b])=>!selecionados.has(a)&&!selecionados.has(b));
+ sel=null;selecionados.clear();salvar();desenhar();status(q+' apagado(s). Ctrl+Z volta.')}
+$('apagar').onclick=apagarSelecionados;;
+function desfazer(){const u=historico.pop();if(!u)return status('Nada para desfazer.');
+ refazer.push(JSON.stringify(estado));estado=JSON.parse(u);sel=null;selecionados.clear();origem=null;salvar();desenhar();status('Desfeito.')}
+function refazerFn(){const u=refazer.pop();if(!u)return status('Nada para refazer.');
+ historico.push(JSON.stringify(estado));estado=JSON.parse(u);sel=null;selecionados.clear();salvar();desenhar();status('Refeito.')}
+$('desfazer').onclick=desfazer;;
+$('exportar').onclick=()=>{const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(estado,null,2)],{type:'application/json'}));
+ a.download='fluxo-fichas-rpg.json';a.click()};
+$('importar').onchange=e=>{const f=e.target.files[0];if(!f)return;
+ f.text().then(t=>{guardar();estado=JSON.parse(t);
+  estado.nos.forEach(n=>n.tipo=n.tipo||'tela');salvar();desenhar();status('Importado.')})
+ .catch(()=>status('Arquivo inválido.'))};
+$('reset').onclick=()=>{guardar();estado=JSON.parse(JSON.stringify(INICIAL));sel=null;selecionados.clear();salvar();desenhar();
+ status('Fluxo inicial restaurado. Desfazer volta o seu.')};
+function iniciarPan(e){const q=$('quadro'),sx=e.clientX-panX,sy=e.clientY-panY;
+ q.classList.add('arrastando');document.body.classList.add('movendo-quadro');
+ const mover=ev=>{panX=ev.clientX-sx;panY=ev.clientY-sy;aplicarVista()};
+ const soltar=()=>{q.classList.remove('arrastando');document.body.classList.remove('movendo-quadro');
+  document.removeEventListener('pointermove',mover);document.removeEventListener('pointerup',soltar)};
+ document.addEventListener('pointermove',mover);document.addEventListener('pointerup',soltar)}
+$('quadro').addEventListener('pointerdown',e=>{
+ if(e.target.closest('#minimapa'))return;
+ if(e.ctrlKey||e.metaKey||e.button===1){e.preventDefault();iniciarPan(e);return}
+ if(e.target.closest('.caixa')||e.target.tagName==='line')return;
+ if(e.shiftKey){
+  const q=$('quadro'),r=q.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top,box=$('selecao');
+  box.style.display='block';document.body.classList.add('selecionando');
+  const mover=ev=>{const cx=ev.clientX-r.left,cy=ev.clientY-r.top;
+   const x=Math.min(sx,cx),y=Math.min(sy,cy),w=Math.abs(cx-sx),h=Math.abs(cy-sy);
+   Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+   const[ax,ay]=paraPalco(r.left+x,r.top+y),[bx,by]=paraPalco(r.left+x+w,r.top+y+h);
+   selecionados=new Set(estado.nos.filter(n=>{const[nw,nh]=TAM[n.tipo]||TAM.tela;
+    return n.x+nw>ax&&n.x<bx&&n.y+nh>ay&&n.y<by}).map(n=>n.id));
+   document.querySelectorAll('.caixa').forEach(c=>c.classList.toggle('sel',selecionados.has(c.dataset.id)));
+   salvarVista();desenharMini()};
+  const soltar=()=>{box.style.display='none';document.body.classList.remove('selecionando');document.removeEventListener('pointermove',mover);
+   document.removeEventListener('pointerup',soltar);
+   status(selecionados.size?selecionados.size+' selecionado(s) — arraste qualquer um para mover juntos.':'Nada selecionado.')};
+  document.addEventListener('pointermove',mover);document.addEventListener('pointerup',soltar);return}
+ sel=null;selecionados.clear();salvarVista();desenhar();iniciarPan(e);});
+$('minimapa').addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();
+ const ir=ev=>{const r=$('minimapa').getBoundingClientRect(),q=$('quadro').getBoundingClientRect();
+  const x=(ev.clientX-r.left)/r.width*LARG,y=(ev.clientY-r.top)/r.height*ALT;
+  panX=q.width/2-x*zoom;panY=q.height/2-y*zoom;aplicarVista()};
+ ir(e);const soltar=()=>{document.removeEventListener('pointermove',ir);document.removeEventListener('pointerup',soltar)};
+ document.addEventListener('pointermove',ir);document.addEventListener('pointerup',soltar)});
+const teclas=new Set();
+function atualizarCursor(){const editando=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+ document.body.classList.toggle('editando',editando);
+ document.body.classList.toggle('tecla-ctrl',teclas.has('Control')||teclas.has('Meta'));
+ document.body.classList.toggle('tecla-shift',teclas.has('Shift'));
+ $('quadro').classList.toggle('ctrl',teclas.has('Control')||teclas.has('Meta'))}
+document.addEventListener('keydown',e=>{
+ const editando=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+ if(['Control','Meta','Shift'].includes(e.key)){teclas.add(e.key);atualizarCursor()}
+ if(editando)return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?refazerFn():desfazer()}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();refazerFn()}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();
+  selecionados=new Set(estado.nos.map(n=>n.id));salvarVista();desenhar();status(selecionados.size+' selecionado(s).')}
+ else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();apagarSelecionados()}
+ else if(e.key==='Escape'){selecionados.clear();sel=null;ligando=false;origem=null;
+  $('ligar').classList.remove('ativo');salvarVista();desenhar();status('Seleção limpa.')}});
+document.addEventListener('keyup',e=>{teclas.delete(e.key);atualizarCursor()});
+window.addEventListener('blur',()=>{teclas.clear();atualizarCursor()});
+document.addEventListener('focusin',atualizarCursor);document.addEventListener('focusout',()=>setTimeout(atualizarCursor,0));
+window.addEventListener('resize',desenharMini);
+const zoomPara=(novo,cx,cy)=>{novo=Math.min(2,Math.max(.1,novo));
+ const r=$('quadro').getBoundingClientRect();
+ cx=(cx??r.left+r.width/2)-r.left;cy=(cy??r.top+r.height/2)-r.top;
+ panX=cx-(cx-panX)*(novo/zoom);panY=cy-(cy-panY)*(novo/zoom);zoom=novo;aplicarVista()};
+$('zoomMais').onclick=()=>zoomPara(zoom*1.2);
+$('zoomMenos').onclick=()=>zoomPara(zoom/1.2);
+$('centrar').onclick=()=>{panX=0;panY=0;zoom=1;aplicarVista()};
+$('quadro').addEventListener('wheel',e=>{e.preventDefault();
+ zoomPara(zoom*(e.deltaY<0?1.1:1/1.1),e.clientX,e.clientY)},{passive:false});
+$('comoUsar').onclick=()=>$('modalAjuda').classList.add('aberto');
+$('fecharAjuda').onclick=()=>$('modalAjuda').classList.remove('aberto');
+$('modalAjuda').addEventListener('pointerdown',e=>{if(e.target.id==='modalAjuda')e.target.classList.remove('aberto')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('modalAjuda').classList.contains('aberto')){e.stopPropagation();$('modalAjuda').classList.remove('aberto')}},true);
+
+// Barra lateral: abrir/fechar, grupos aninhados, estado salvo
+let barraEstado={aberta:true,grupos:{acoes:true,artefatos:true,atalhos:true}};
+try{Object.assign(barraEstado,JSON.parse(localStorage.getItem('fluxo-fichas-barra')||'{}'));
+ barraEstado.grupos=Object.assign({acoes:true,artefatos:true,atalhos:true},barraEstado.grupos)}catch(e){}
+const salvarBarra=()=>{try{localStorage.setItem('fluxo-fichas-barra',JSON.stringify(barraEstado))}catch(e){}};
+function aplicarBarra(){document.body.classList.toggle('barra-fechada',!barraEstado.aberta);
+ $('alternarBarra').textContent=barraEstado.aberta?'«':'»';
+ document.querySelectorAll('.grupo').forEach(g=>g.classList.toggle('fechado',barraEstado.grupos[g.dataset.grupo]===false));
+ salvarBarra();setTimeout(desenharMini,280)}
+$('alternarBarra').onclick=()=>{barraEstado.aberta=!barraEstado.aberta;aplicarBarra()};
+document.querySelectorAll('.grupo-cab').forEach(c=>c.onclick=()=>{const g=c.parentElement.dataset.grupo;
+ barraEstado.grupos[g]=barraEstado.grupos[g]===false;aplicarBarra()});
+aplicarBarra();
+aplicarVista();desenhar();
+</script></body></html>
