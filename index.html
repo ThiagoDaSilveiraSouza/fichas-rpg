@@ -73,13 +73,23 @@ input:focus{outline:none;border-color:#6f1f11;box-shadow:0 0 0 4px rgba(211,184,
 ul{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}
 li{background:#f4f0eb;border:1px solid #e8d7c4;border-radius:14px;padding:13px 16px;font-weight:600;transition:transform .15s ease,border-color .15s ease,background .15s ease}
 li:hover{transform:translateX(4px);border-color:#d3b885;background:#fdfaf4}
+li button{width:100%;text-align:left;background:none;color:inherit;box-shadow:none;padding:0;border-radius:0}
+li button:hover{transform:none;filter:none;box-shadow:none;color:#6f1f11}
 .selos{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
 .selo{background:#fff;border:1px solid #d3b885;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;color:#5a4a38}
 .hidden{display:none!important}
 .rodape{margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+/* loading padrão: dadinhos rolando */
+#loading{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(244,240,235,.82);backdrop-filter:blur(3px)}
+.loading-box{text-align:center;color:#6f1f11;font-weight:700}
+.dadinhos{display:flex;gap:14px;justify-content:center;font-size:44px;margin-bottom:12px}
+.dadinhos span{display:inline-block;animation:rolar .8s ease-in-out infinite alternate}
+.dadinhos span:nth-child(2){animation-delay:.18s}.dadinhos span:nth-child(3){animation-delay:.36s}
+@keyframes rolar{from{transform:translateY(0) rotate(-18deg)}to{transform:translateY(-18px) rotate(22deg)}}
+@media(prefers-reduced-motion:reduce){.dadinhos span{animation:none}}
 </style></head><body>
 <header class="topo"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
-<nav><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
+<nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
 <div class="wrap">
 <section id="gate">
  <div class="landing-hero">
@@ -139,16 +149,25 @@ li:hover{transform:translateX(4px);border-color:#d3b885;background:#fdfaf4}
  <div class="hero"><h1>Minhas fichas e jogos</h1><p>Crie uma ficha para usar sozinho ou um jogo para reunir o grupo.</p></div>
  <div class="grid">
   <section class="card"><h2>📜 Minhas fichas</h2><p class="muted">Cada ficha é sua. Compartilhe só com o mestre quando entrar num jogo.</p><ul id="fichas"></ul>
-   <input id="nome" placeholder="Nome do personagem"><input id="classe" placeholder="Classe (ex.: Bardo)">
+   <input id="nome" placeholder="Nome do personagem"><label class="muted" for="classe">Classe inicial (D&amp;D 5.5)</label><select id="classe" aria-label="Classe inicial"></select>
    <button id="criar">+ Criar ficha</button></section>
   <section class="card"><h2>🎲 Meus jogos</h2><p class="muted">Você cria a campanha, vira mestre e convida os jogadores.</p><ul id="jogos"></ul>
    <input id="jogo-nome" placeholder="Nome da campanha">
    <button id="criar-jogo">+ Criar jogo</button>
    <p class="muted">Convidar/remover e compartilhar ficha com o mestre: próximo bloco.</p></section>
  </div>
+ <section id="detalhe" class="card hidden" style="margin-top:18px">
+  <h2>📜 Ficha</h2>
+  <label class="muted" for="detalhe-nome">Nome do personagem</label><input id="detalhe-nome">
+  <label class="muted" for="detalhe-classe">Classe</label><select id="detalhe-classe"></select>
+  <label class="muted" for="detalhe-nivel">Nível</label><input id="detalhe-nivel" type="number" min="1" max="20">
+  <div class="rodape"><button id="salvar-ficha">Salvar</button><button class="ghost" id="fechar-ficha">Fechar</button>
+  <button class="ghost" id="excluir-ficha" style="color:#9c2b1b;border-color:#e5b4a8">🗑 Excluir ficha</button></div>
+ </section>
  <section class="card rodape"><button class="ghost" id="sair">Sair</button> <span class="muted" id="status"></span></section>
 </main>
 </div>
+<div id="loading" class="hidden" role="status" aria-live="polite"><div class="loading-box"><div class="dadinhos" aria-hidden="true"><span>🎲</span><span>🎲</span><span>🎲</span></div><div id="loading-texto">Carregando…</div></div></div>
 <script>
 // só abre/fecha o modal de login; a lógica do app continua em app.js
 (function(){var m=document.getElementById('modal-login');
