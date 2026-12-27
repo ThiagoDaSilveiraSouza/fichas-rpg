@@ -75,6 +75,11 @@ li{background:#f4f0eb;border:1px solid #e8d7c4;border-radius:14px;padding:13px 1
 li:hover{transform:translateX(4px);border-color:#d3b885;background:#fdfaf4}
 li button{width:100%;text-align:left;background:none;color:inherit;box-shadow:none;padding:0;border-radius:0}
 li button:hover{transform:none;filter:none;box-shadow:none;color:#6f1f11}
+li.ficha-item{padding:0;display:flex;align-items:stretch;overflow:hidden}
+li.ficha-item button[data-ficha]{flex:1;width:auto;padding:14px 16px;cursor:pointer;font:inherit}
+li.ficha-item button[data-ficha] .abrir{float:right;color:#8a6d3b;font-size:.85em;font-weight:700}
+li.ficha-item button[data-excluir-ficha]{width:auto;padding:14px 16px;cursor:pointer;color:#9c2b1b;border-left:1px solid #e8d7c4;border-radius:0}
+li.ficha-item button[data-excluir-ficha]:hover{background:#fbeae6;color:#9c2b1b}
 .selos{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
 .selo{background:#fff;border:1px solid #d3b885;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;color:#5a4a38}
 .hidden{display:none!important}

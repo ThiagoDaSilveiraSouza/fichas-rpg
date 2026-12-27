@@ -5,7 +5,7 @@ const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapi
 const SISTEMA = "dnd55";
 // Fallback local; a fonte editável/escalável é a aba catalogo_classes da planilha da ficha.
 const CLASSES_FALLBACK = ["Bárbaro","Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Guerreiro","Ladino","Mago","Monge","Paladino","Patrulheiro"];
-let token = null, tokenClient = null, criando = false, renovacaoTimer = null, fichaAberta = null;
+let token = null, tokenClient = null, criando = false, renovacaoTimer = null, fichaAberta = null, fichasAtuais = [];
 const $ = id => document.getElementById(id);
 const status = m => $("status").textContent = m;
 function loading(texto) { if (texto) $("loading-texto").textContent = texto; $("loading").classList.remove("hidden"); }
@@ -22,7 +22,16 @@ async function api(url, opts = {}) {
   return r.json();
 }
 async function listar(tipo) {
-  if (DEMO) return demoStore.get(tipo + "s");
+  if (DEMO) {
+    const itens = demoStore.get(tipo + "s");
+    let mudou = false;
+    itens.forEach((item, i) => { // fichas demo antigas podem não ter id/nome
+      if (!item.id) { item.id = "demo-antiga-" + i + "-" + Date.now(); mudou = true; }
+      if (!item.nome) { item.nome = "Sem nome"; mudou = true; }
+    });
+    if (mudou) demoStore.set(tipo + "s", itens);
+    return itens;
+  }
   const q = encodeURIComponent(`appProperties has { key='tipo' and value='${tipo}' } and trashed=false`);
   const d = await api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc`);
   return d.files.map(f => ({ id: f.id, nome: f.name.replace(/^(Ficha|Jogo) RPG — /, "") }));
@@ -79,11 +88,18 @@ async function carregarCatalogo(fichas) {
 // ---------- tela ----------
 async function render() {
   const [fichas, jogos] = await Promise.all([listar("ficha"), listar("jogo")]);
-  $("fichas").innerHTML = fichas.map(f => `<li><button type="button" data-ficha="${esc(f.id)}">📜 ${esc(f.nome)}</button></li>`).join("") || "<li class=muted>Nenhuma ainda.</li>";
+  fichasAtuais = fichas;
+  $("fichas").innerHTML = fichas.map(f => `<li class="ficha-item"><button type="button" data-ficha="${esc(f.id)}" title="Abrir ficha">📜 ${esc(f.nome)} <span class="abrir">abrir ›</span></button><button type="button" data-excluir-ficha="${esc(f.id)}" title="Excluir ficha" aria-label="Excluir ficha de ${esc(f.nome)}">🗑</button></li>`).join("") || "<li class=muted>Nenhuma ainda.</li>";
   $("jogos").innerHTML = jogos.map(j => `<li>🎲 ${esc(j.nome)}</li>`).join("") || "<li class=muted>Nenhum ainda.</li>";
-  document.querySelectorAll("[data-ficha]").forEach(b => b.onclick = () => abrirFicha(b.dataset.ficha, fichas));
   await carregarCatalogo(fichas);
 }
+// Delegação: o card inteiro da ficha abre o detalhe (demo e real), mesmo após re-render.
+$("fichas").addEventListener("click", e => {
+  const excluir = e.target.closest("[data-excluir-ficha]");
+  if (excluir) { excluirFicha(excluir.dataset.excluirFicha); return; }
+  const abrir = e.target.closest("[data-ficha]");
+  if (abrir) abrirFicha(abrir.dataset.ficha, fichasAtuais);
+});
 async function mostrarApp() {
   $("modal-login").classList.add("hidden");
   $("gate").classList.add("hidden");
@@ -111,8 +127,8 @@ async function lerFicha(id) {
   }
   return { linhas: [["campo","valor"]], aba: "" };
 }
-function campo(linhas, nome) { const l = linhas.find(x => x[0] === nome); return l ? l[1] : ""; }
-async function abrirFicha(id, fichas) {
+function campo(linhas, nome) { const l = (Array.isArray(linhas) ? linhas : []).find(x => Array.isArray(x) && x[0] === nome); return l ? l[1] : ""; }
+async function abrirFicha(id, fichas = fichasAtuais) {
   if (criando) return;
   criando = true; loading("Abrindo a ficha…");
   try {
@@ -161,22 +177,24 @@ async function salvarFicha() {
   } catch (e) { status("Não consegui salvar: " + e.message); }
   finally { criando = false; botoes.forEach(b => b.disabled = false); pararLoading(); }
 }
-async function excluirFicha() {
-  if (!fichaAberta || criando) return;
-  const nome = $("detalhe-nome").value.trim() || "esta ficha";
-  if (!confirm(`Excluir a ficha de ${nome}? Ela vai para a lixeira da sua conta Google.`)) return;
+async function excluirFicha(idAlvo) {
+  const id = idAlvo || (fichaAberta && fichaAberta.id);
+  if (!id || criando) return;
+  const nome = (fichasAtuais.find(f => f.id === id) || {}).nome || $("detalhe-nome").value.trim() || "esta ficha";
+  if (!confirm(DEMO ? `Excluir a ficha de ${nome}?` : `Excluir a ficha de ${nome}? Ela vai para a lixeira da sua conta Google.`)) return;
   criando = true; loading("Excluindo a ficha…");
   const botoes = [$("salvar-ficha"), $("excluir-ficha")]; botoes.forEach(b => b.disabled = true);
   try {
-    if (DEMO) demoStore.set("fichas", demoStore.get("fichas").filter(x => x.id !== fichaAberta.id));
-    else await api(`https://www.googleapis.com/drive/v3/files/${fichaAberta.id}`,
+    if (DEMO) demoStore.set("fichas", demoStore.get("fichas").filter(x => x.id !== id));
+    else await api(`https://www.googleapis.com/drive/v3/files/${id}`,
       { method: "PATCH", body: JSON.stringify({ trashed: true }) });
-    fecharFicha(); status("Ficha excluída."); await render();
+    if (fichaAberta && fichaAberta.id === id) fecharFicha();
+    status("Ficha excluída."); await render();
   } catch (e) { status("Não consegui excluir: " + e.message); }
   finally { criando = false; botoes.forEach(b => b.disabled = false); pararLoading(); }
 }
 $("salvar-ficha").onclick = salvarFicha;
-$("excluir-ficha").onclick = excluirFicha;
+$("excluir-ficha").onclick = () => excluirFicha();
 $("fechar-ficha").onclick = fecharFicha;
 async function criar(tipo) {
   if (criando) return;
