@@ -87,7 +87,7 @@ li.ficha-item button[data-excluir-ficha]:hover{background:#fbeae6;color:#9c2b1b}
 /* seleção múltipla de fichas */
 .selecao-barra{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
 .selecao-barra label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#5a4a38;cursor:pointer}
-.selecao-barra input[type=checkbox],li.ficha-item input[type=checkbox]{width:19px;height:19px;margin:0;accent-color:#0b6b4f;cursor:pointer;flex:none}
+.selecao-barra input[type=checkbox],li.ficha-item input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:20px;min-width:20px;height:20px;padding:0;margin:0;border:0;background:none;accent-color:#0b6b4f;cursor:pointer;flex:none}
 .selecao-barra button{padding:9px 16px;font-size:14px;background:#9c2b1b;box-shadow:0 8px 20px rgba(156,43,27,.25)}
 .selecao-barra button:disabled{background:#c9b8a3;box-shadow:none}
 li.ficha-item .selecionar{display:flex;align-items:center;padding:0 4px 0 14px;cursor:pointer}
@@ -202,4 +202,4 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js"></script></body></html>
+<script src="app.js?v=20261227-2"></script></body></html>

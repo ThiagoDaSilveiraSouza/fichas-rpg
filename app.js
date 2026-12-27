@@ -124,7 +124,8 @@ $("fichas").addEventListener("change", e => {
 });
 $("selecionar-todas").addEventListener("change", e => {
   fichasSelecionadas.clear();
-  if (e.target.checked) fichasAtuais.forEach(f => fichasSelecionadas.add(f.id));
+  const caixas = [...document.querySelectorAll("[data-selecionar-ficha]")];
+  if (e.target.checked) (fichasAtuais.length ? fichasAtuais.map(f => f.id) : caixas.map(c => c.dataset.selecionarFicha)).forEach(id => fichasSelecionadas.add(id));
   document.querySelectorAll("[data-selecionar-ficha]").forEach(c => {
     c.checked = fichasSelecionadas.has(c.dataset.selecionarFicha);
     c.closest("li").classList.toggle("selecionada", c.checked);
