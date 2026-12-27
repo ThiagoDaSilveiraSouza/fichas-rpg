@@ -84,13 +84,27 @@ li.ficha-item button[data-excluir-ficha]:hover{background:#fbeae6;color:#9c2b1b}
 .selo{background:#fff;border:1px solid #d3b885;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;color:#5a4a38}
 .hidden{display:none!important}
 .rodape{margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-/* loading padrão: dadinhos rolando */
+/* seleção múltipla de fichas */
+.selecao-barra{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.selecao-barra label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#5a4a38;cursor:pointer}
+.selecao-barra input[type=checkbox],li.ficha-item input[type=checkbox]{width:19px;height:19px;margin:0;accent-color:#0b6b4f;cursor:pointer;flex:none}
+.selecao-barra button{padding:9px 16px;font-size:14px;background:#9c2b1b;box-shadow:0 8px 20px rgba(156,43,27,.25)}
+.selecao-barra button:disabled{background:#c9b8a3;box-shadow:none}
+li.ficha-item .selecionar{display:flex;align-items:center;padding:0 4px 0 14px;cursor:pointer}
+li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
+/* loading padrão: dado rola, bate no próximo, o próximo rola… o último vai e volta */
 #loading{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(244,240,235,.82);backdrop-filter:blur(3px)}
 .loading-box{text-align:center;color:#6f1f11;font-weight:700}
-.dadinhos{display:flex;gap:14px;justify-content:center;font-size:44px;margin-bottom:12px}
-.dadinhos span{display:inline-block;animation:rolar .8s ease-in-out infinite alternate}
-.dadinhos span:nth-child(2){animation-delay:.18s}.dadinhos span:nth-child(3){animation-delay:.36s}
-@keyframes rolar{from{transform:translateY(0) rotate(-18deg)}to{transform:translateY(-18px) rotate(22deg)}}
+.dadinhos{position:relative;display:flex;gap:36px;justify-content:center;font-size:44px;line-height:1;margin:0 auto 18px;padding-bottom:10px;width:fit-content}
+.dadinhos::after{content:"";position:absolute;left:-14px;right:-58px;bottom:2px;height:3px;border-radius:99px;background:#d3b885}
+.dadinhos span{display:inline-block;will-change:transform;animation-duration:3s;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+.dadinhos .dado-1{animation-name:dado1}.dadinhos .dado-2{animation-name:dado2}.dadinhos .dado-3{animation-name:dado3}
+/* 0-16% dado 1 rola até bater no 2; volta no fim do ciclo */
+@keyframes dado1{0%{transform:translate(0,0) rotate(0)}13%{transform:translate(36px,-7px) rotate(150deg)}16%{transform:translate(34px,0) rotate(180deg)}20%{transform:translate(30px,0) rotate(165deg)}82%{transform:translate(30px,0) rotate(165deg)}96%,100%{transform:translate(0,0) rotate(0)}}
+/* 16-32% dado 2 recebe o impacto e rola até bater no 3 */
+@keyframes dado2{0%,15%{transform:translate(0,0) rotate(0)}18%{transform:translate(5px,-4px) rotate(24deg)}29%{transform:translate(36px,-7px) rotate(160deg)}32%{transform:translate(34px,0) rotate(180deg)}36%{transform:translate(30px,0) rotate(165deg)}70%{transform:translate(30px,0) rotate(165deg)}84%{transform:translate(0,0) rotate(0)}100%{transform:translate(0,0) rotate(0)}}
+/* 32-52% dado 3 rola para a frente; 52-70% volta rolando; ciclo recomeça */
+@keyframes dado3{0%,31%{transform:translate(0,0) rotate(0)}34%{transform:translate(6px,-4px) rotate(28deg)}48%{transform:translate(58px,-9px) rotate(230deg)}52%{transform:translate(62px,0) rotate(270deg)}56%{transform:translate(58px,0) rotate(255deg)}70%{transform:translate(0,0) rotate(0)}100%{transform:translate(0,0) rotate(0)}}
 @media(prefers-reduced-motion:reduce){.dadinhos span{animation:none}}
 </style></head><body>
 <header class="topo"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
@@ -153,7 +167,11 @@ li.ficha-item button[data-excluir-ficha]:hover{background:#fbeae6;color:#9c2b1b}
 <main id="app" class="hidden">
  <div class="hero"><h1>Minhas fichas e jogos</h1><p>Crie uma ficha para usar sozinho ou um jogo para reunir o grupo.</p></div>
  <div class="grid">
-  <section class="card"><h2>📜 Minhas fichas</h2><p class="muted">Cada ficha é sua. Compartilhe só com o mestre quando entrar num jogo.</p><ul id="fichas"></ul>
+  <section class="card"><h2>📜 Minhas fichas</h2><p class="muted">Cada ficha é sua. Compartilhe só com o mestre quando entrar num jogo.</p>
+   <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
+   <button type="button" id="excluir-selecionadas" disabled>🗑 Excluir selecionadas</button>
+   <span class="muted" id="selecao-contagem" aria-live="polite"></span></div>
+   <ul id="fichas"></ul>
    <input id="nome" placeholder="Nome do personagem"><label class="muted" for="classe">Classe inicial (D&amp;D 5.5)</label><select id="classe" aria-label="Classe inicial"></select>
    <button id="criar">+ Criar ficha</button></section>
   <section class="card"><h2>🎲 Meus jogos</h2><p class="muted">Você cria a campanha, vira mestre e convida os jogadores.</p><ul id="jogos"></ul>
@@ -172,7 +190,7 @@ li.ficha-item button[data-excluir-ficha]:hover{background:#fbeae6;color:#9c2b1b}
  <section class="card rodape"><button class="ghost" id="sair">Sair</button> <span class="muted" id="status"></span></section>
 </main>
 </div>
-<div id="loading" class="hidden" role="status" aria-live="polite"><div class="loading-box"><div class="dadinhos" aria-hidden="true"><span>🎲</span><span>🎲</span><span>🎲</span></div><div id="loading-texto">Carregando…</div></div></div>
+<div id="loading" class="hidden" role="status" aria-live="polite"><div class="loading-box"><div class="dadinhos" aria-hidden="true"><span class="dado-1">🎲</span><span class="dado-2">🎲</span><span class="dado-3">🎲</span></div><div id="loading-texto">Carregando…</div></div></div>
 <script>
 // só abre/fecha o modal de login; a lógica do app continua em app.js
 (function(){var m=document.getElementById('modal-login');
