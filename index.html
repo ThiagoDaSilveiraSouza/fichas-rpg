@@ -1,0 +1,32 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fichas RPG — suas fichas, na sua conta Google</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;background:#171310;color:#fff7ea;margin:0;padding:24px}
+.card{background:#241e19;border:1px solid #3a3028;border-radius:14px;padding:20px;max-width:720px;margin:16px auto}
+button{background:#f2b705;color:#171310;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:#fff7ea;border:1px solid #3a3028}
+input,select{background:#171310;color:#fff7ea;border:1px solid #3a3028;border-radius:8px;padding:10px;margin:4px 0;width:100%;box-sizing:border-box}
+li{margin:8px 0}.muted{color:#d8c7b0;font-size:.9em}.hidden{display:none}
+</style></head><body>
+<section id="gate" class="card">
+ <h1>🎲 Fichas RPG</h1>
+ <p>Suas fichas ficam <b>na sua conta Google</b> — você é o dono dos dados.
+ Conecte uma vez e nunca precisa abrir o Drive: a página cria e organiza tudo.</p>
+ <button id="entrar">Entrar com Google</button>
+ <p class="muted" id="gate-msg"></p>
+ <p><a href="?demo=1" style="color:#f2b705">Testar sem conta (modo demo, dados só neste navegador)</a></p>
+</section>
+<main id="app" class="hidden">
+ <section class="card"><h2>Minhas fichas</h2><ul id="fichas"></ul>
+  <input id="nome" placeholder="Nome do personagem"><input id="classe" placeholder="Classe (ex.: Bardo)">
+  <button id="criar">Criar ficha (nasce sem jogo)</button></section>
+ <section class="card"><h2>Meus jogos</h2><ul id="jogos"></ul>
+  <input id="jogo-nome" placeholder="Nome da campanha">
+  <button id="criar-jogo">Criar jogo (você vira mestre)</button>
+  <p class="muted">Convidar/remover e compartilhar ficha com o mestre: próximo bloco.</p></section>
+ <section class="card"><button class="ghost" id="sair">Sair</button> <span class="muted" id="status"></span></section>
+</main>
+<script src="app.js"></script></body></html>
