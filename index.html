@@ -1,32 +1,163 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fichas RPG — suas fichas, na sua conta Google</title>
+<meta name="description" content="Fichas de RPG D&D 5.5 na sua conta Google. Você é o dono dos dados: crie fichas sem jogo, entre em campanhas e compartilhe só com o mestre.">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body{font-family:system-ui,sans-serif;background:#171310;color:#fff7ea;margin:0;padding:24px}
-.card{background:#241e19;border:1px solid #3a3028;border-radius:14px;padding:20px;max-width:720px;margin:16px auto}
-button{background:#f2b705;color:#171310;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer}
-button.ghost{background:transparent;color:#fff7ea;border:1px solid #3a3028}
-input,select{background:#171310;color:#fff7ea;border:1px solid #3a3028;border-radius:8px;padding:10px;margin:4px 0;width:100%;box-sizing:border-box}
-li{margin:8px 0}.muted{color:#d8c7b0;font-size:.9em}.hidden{display:none}
+*{box-sizing:border-box}html,body{overflow-x:clip}html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#2b2118;background:linear-gradient(160deg,#f4f0eb 0%,#e8d7c4 60%,#f4f0eb 100%);min-height:100vh}
+a{color:#6f1f11;font-weight:600}
+.topo{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:14px 20px;background:rgba(244,240,235,.9);backdrop-filter:blur(10px);border-bottom:1px solid #d3b885}
+.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:#6f1f11;border:1px solid #d3b885;box-shadow:0 6px 16px rgba(111,31,17,.25)}
+.topo b{font-family:Cinzel,serif;font-size:17px;letter-spacing:.04em;text-transform:uppercase;color:#6f1f11}.topo span{display:block;font-size:12px;color:#6b7280;font-weight:500}
+.topo nav{margin-left:auto;display:flex;align-items:center;gap:18px}
+.topo nav a{text-decoration:none;font-size:14px}
+@media(max-width:640px){.topo nav a{display:none}}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 18px 56px}
+.hero{text-align:center;padding:34px 18px 8px}
+.hero h1{font-family:Cinzel,serif;font-weight:700;text-transform:uppercase;font-size:clamp(28px,5.4vw,44px);line-height:1.15;margin:0 0 12px;letter-spacing:.02em;color:#6f1f11}
+.hero p{color:#5a4a38;font-size:17px;max-width:560px;margin:0 auto 22px;line-height:1.55}
+.card{background:#fff;border:1px solid #d3b885;border-radius:20px;padding:24px;box-shadow:0 10px 30px rgba(30,36,51,.06);transition:transform .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-3px);box-shadow:0 18px 40px rgba(111,31,17,.14)}
+/* landing */
+.landing-hero{position:relative;width:100vw;margin-left:calc(50% - 50vw);margin-top:-28px;min-height:calc(100svh - 67px);display:flex;flex-direction:column;justify-content:center;overflow:hidden;border-bottom:1px solid #d3b885;background:url('login-bg.webp') center/cover no-repeat;padding:clamp(48px,8vw,96px) max(22px,calc((100vw - 1040px)/2 + 18px))}
+.hero-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+.hero-overlay{position:absolute;inset:0;background:linear-gradient(100deg,rgba(244,240,235,.97) 0%,rgba(244,240,235,.92) 42%,rgba(244,240,235,.62) 68%,rgba(43,33,24,.18) 100%),linear-gradient(0deg,rgba(244,240,235,.55),transparent 45%)}
+.hero-conteudo{position:relative;z-index:2;max-width:680px}
+@media(max-width:720px){.landing-hero{margin-top:-18px;min-height:calc(100svh - 67px)}.hero-overlay{background:linear-gradient(180deg,rgba(244,240,235,.94) 0%,rgba(244,240,235,.88) 55%,rgba(244,240,235,.45) 100%)}}
+@media(prefers-reduced-motion:reduce){.hero-video{display:none}}
+.landing-hero .eyebrow{font-family:Cinzel,serif;text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:700;color:#8a6d3b;margin:0 0 14px}
+.landing-hero h1{font-family:Cinzel,serif;font-weight:700;text-transform:uppercase;font-size:clamp(30px,5.6vw,52px);line-height:1.12;margin:0 0 16px;color:#6f1f11;max-width:620px}
+.landing-hero .sub{color:#4a3a2a;font-size:clamp(16px,2.2vw,19px);line-height:1.6;max-width:540px;margin:0 0 28px;font-weight:500}
+.cta-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.cta-note{font-size:13px;color:#7a6a55;margin-top:14px}
+.secao{margin-top:56px}
+.secao>h2{font-family:Cinzel,serif;text-transform:uppercase;letter-spacing:.03em;color:#6f1f11;font-size:clamp(22px,3.4vw,30px);text-align:center;margin:0 0 8px}
+.secao>.lead{text-align:center;color:#5a4a38;max-width:620px;margin:0 auto 28px;line-height:1.6}
+.beneficios{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.beneficio .icone{font-size:30px;margin-bottom:12px}
+.beneficio h3{font-family:Cinzel,serif;text-transform:uppercase;letter-spacing:.02em;color:#6f1f11;font-size:16px;margin:0 0 8px}
+.beneficio p{color:#5a4a38;line-height:1.6;margin:0;font-size:15px}
+.passos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;counter-reset:passo}
+.passo{position:relative;padding-top:34px}
+.passo::before{counter-increment:passo;content:counter(passo);position:absolute;top:-18px;left:22px;width:38px;height:38px;border-radius:50%;background:#6f1f11;color:#f4f0eb;border:2px solid #d3b885;display:grid;place-items:center;font-family:Cinzel,serif;font-weight:700;font-size:17px}
+.passo h3{font-family:Cinzel,serif;text-transform:uppercase;color:#6f1f11;font-size:16px;margin:0 0 8px}
+.passo p{color:#5a4a38;line-height:1.6;margin:0;font-size:15px}
+.cta-final{margin-top:56px;text-align:center;border-radius:28px;border:1px solid #d3b885;background:linear-gradient(160deg,rgba(244,240,235,.9),rgba(232,215,196,.78)),url('login-bg.webp') center/cover no-repeat;padding:clamp(36px,6vw,56px) 22px}
+.cta-final h2{font-family:Cinzel,serif;text-transform:uppercase;color:#6f1f11;font-size:clamp(22px,3.6vw,32px);margin:0 0 12px}
+.cta-final p{color:#4a3a2a;max-width:520px;margin:0 auto 24px;line-height:1.6}
+.rodape-landing{text-align:center;color:#7a6a55;font-size:13px;margin-top:36px;line-height:1.6}
+@media(max-width:820px){.beneficios,.passos{grid-template-columns:1fr}.passos{gap:28px}}
+/* modal de login */
+.modal-fundo{position:fixed;inset:0;z-index:50;background:rgba(43,33,24,.55);backdrop-filter:blur(4px);display:grid;place-items:center;padding:18px}
+.modal{background:rgba(253,250,244,.97);border:1px solid #d3b885;border-radius:24px;box-shadow:0 28px 64px rgba(43,33,24,.35);max-width:440px;width:100%;padding:34px 30px 28px;text-align:center;position:relative;animation:sobe .22s ease}
+@keyframes sobe{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.modal .logo{margin:0 auto 16px;width:52px;height:52px;font-size:27px;border-radius:16px}
+.modal h2{font-family:Cinzel,serif;text-transform:uppercase;letter-spacing:.03em;color:#6f1f11;font-size:21px;margin:0 0 10px}
+.modal p{color:#5a4a38;line-height:1.6;margin:0 0 20px;font-size:15px}
+.modal-fechar{position:absolute;top:12px;right:12px;width:36px;height:36px;padding:0;border-radius:50%;background:#fff;color:#6f1f11;border:1px solid #d3b885;box-shadow:none;font-size:16px;line-height:1}
+.modal-fechar:hover{filter:none;background:#f4f0eb}
+button{background:#0b6b4f;color:#fff;border:0;border-radius:999px;padding:13px 24px;font-weight:700;font-size:15px;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,filter .15s ease;box-shadow:0 8px 20px rgba(11,107,79,.28)}
+button:hover{transform:translateY(-2px);filter:brightness(1.07);box-shadow:0 14px 28px rgba(11,107,79,.34)}
+button:active{transform:translateY(0)}
+button:disabled{opacity:.55;cursor:not-allowed;transform:none}
+button.ghost{background:#fff;color:#374151;border:1px solid #e5e7eb;box-shadow:none}
+button.ghost:hover{border-color:#d3b885;color:#6f1f11}
+input,select{background:#fdfaf4;color:#2b2118;border:1.5px solid #d3b885;border-radius:12px;padding:12px 14px;margin:6px 0;width:100%;font-size:15px;transition:border-color .15s ease,box-shadow .15s ease}
+input:focus{outline:none;border-color:#6f1f11;box-shadow:0 0 0 4px rgba(211,184,133,.35)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.wrap{padding:18px 14px 44px}}
+.card h2{font-family:Cinzel,serif;text-transform:uppercase;letter-spacing:.03em;color:#6f1f11;margin:0 0 6px;font-size:19px}.muted{color:#7a6a55;font-size:.92em;line-height:1.5}
+ul{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}
+li{background:#f4f0eb;border:1px solid #e8d7c4;border-radius:14px;padding:13px 16px;font-weight:600;transition:transform .15s ease,border-color .15s ease,background .15s ease}
+li:hover{transform:translateX(4px);border-color:#d3b885;background:#fdfaf4}
+.selos{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.selo{background:#fff;border:1px solid #d3b885;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;color:#5a4a38}
+.hidden{display:none!important}
+.rodape{margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 </style></head><body>
-<section id="gate" class="card">
- <h1>🎲 Fichas RPG</h1>
- <p>Suas fichas ficam <b>na sua conta Google</b> — você é o dono dos dados.
- Conecte uma vez e nunca precisa abrir o Drive: a página cria e organiza tudo.</p>
- <button id="entrar">Entrar com Google</button>
- <p class="muted" id="gate-msg"></p>
- <p><a href="?demo=1" style="color:#f2b705">Testar sem conta (modo demo, dados só neste navegador)</a></p>
+<header class="topo"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
+<nav><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
+<div class="wrap">
+<section id="gate">
+ <div class="landing-hero">
+  <video class="hero-video" autoplay muted loop playsinline preload="auto" poster="login-bg.webp" aria-hidden="true"><source src="hero-video.mp4" type="video/mp4"></video>
+  <div class="hero-overlay" aria-hidden="true"></div>
+  <div class="hero-conteudo">
+  <p class="eyebrow">Fichas de RPG · D&amp;D 5.5</p>
+  <h1>Sua ficha, na sua conta Google</h1>
+  <p class="sub">Você é o dono dos dados. Conecte uma vez e nunca precisa abrir o Drive: a página cria e organiza tudo — fichas, jogos e convites — direto na sua conta.</p>
+  <div class="cta-row"><button type="button" data-abrir-login>Entrar e criar minha ficha</button><a href="?demo=1">Testar sem conta (modo demo)</a></div>
+  <p class="cta-note">Sem banco nosso, sem mensalidade para guardar sua ficha. Se sair, leva tudo com você.</p>
+  </div>
+ </div>
+
+ <section class="secao" id="beneficios">
+  <h2>Por que usar</h2>
+  <p class="lead">A ficha é sua, o jogo é o ponto de encontro. Nada fica preso num servidor de terceiros.</p>
+  <div class="beneficios">
+   <article class="card beneficio"><div class="icone">📜</div><h3>Ficha nasce sem jogo</h3><p>Crie e edite seu personagem sozinho, quando quiser. Ao entrar numa campanha, compartilhe só aquela ficha com o mestre — e tire o acesso quando sair.</p></article>
+   <article class="card beneficio"><div class="icone">🎲</div><h3>Mestre convida jogadores</h3><p>Quem cria o jogo vira mestre e convida o grupo por e-mail. A página libera o acesso certo para cada pessoa: mestre, jogador ou espectador.</p></article>
+   <article class="card beneficio"><div class="icone">🔒</div><h3>Sem banco nosso</h3><p>Suas fichas vivem em planilhas e pastas na sua própria conta Google. Nós não guardamos os dados de ninguém — você é o dono, para sempre.</p></article>
+  </div>
+ </section>
+
+ <section class="secao" id="como-funciona">
+  <h2>Como funciona</h2>
+  <p class="lead">Três passos, e você nunca precisa abrir o Drive depois de conectar.</p>
+  <div class="passos">
+   <article class="card passo"><h3>Conecte seu Google</h3><p>Entre com sua conta e autorize uma vez. A página só enxerga os arquivos que ela mesma criar para você.</p></article>
+   <article class="card passo"><h3>Crie ficha ou jogo</h3><p>Monte seu personagem ou abra uma campanha como mestre. Tudo é criado automaticamente na sua conta, sem você mexer em pasta nenhuma.</p></article>
+   <article class="card passo"><h3>Jogue com o grupo</h3><p>Convide os jogadores, compartilhe a ficha com o mestre e acompanhe a campanha. Remover alguém tira o acesso na hora.</p></article>
+  </div>
+ </section>
+
+ <section class="cta-final">
+  <h2>Pronto para rolar o dado?</h2>
+  <p>Entre com seu Google e crie a primeira ficha em menos de um minuto — ou teste antes, sem conta, no modo demo.</p>
+  <div class="cta-row" style="justify-content:center"><button type="button" data-abrir-login>Entrar</button><a href="?demo=1">Testar sem conta</a></div>
+ </section>
+ <p class="rodape-landing">Fichas RPG · feito para mesas de D&amp;D 5.5<br>Seus dados ficam na sua conta Google. Sem vínculo com a Wizards of the Coast.</p>
 </section>
+
+<div id="modal-login" class="modal-fundo hidden" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+ <div class="modal">
+  <button type="button" class="modal-fechar" id="modal-fechar" aria-label="Fechar">✕</button>
+  <div class="logo">🎲</div>
+  <h2 id="modal-titulo">Entrar nas Fichas RPG</h2>
+  <p>Conecte sua conta Google uma vez. Suas fichas e jogos são criados nela — você é o dono dos dados.</p>
+  <button id="entrar">Entrar com Google</button>
+  <p class="muted" id="gate-msg"></p>
+  <p><a href="?demo=1">Testar sem conta (modo demo)</a></p>
+  <div class="selos"><span class="selo">📜 Ficha sem jogo</span><span class="selo">🔒 Sem banco nosso</span></div>
+ </div>
+</div>
+
 <main id="app" class="hidden">
- <section class="card"><h2>Minhas fichas</h2><ul id="fichas"></ul>
-  <input id="nome" placeholder="Nome do personagem"><input id="classe" placeholder="Classe (ex.: Bardo)">
-  <button id="criar">Criar ficha (nasce sem jogo)</button></section>
- <section class="card"><h2>Meus jogos</h2><ul id="jogos"></ul>
-  <input id="jogo-nome" placeholder="Nome da campanha">
-  <button id="criar-jogo">Criar jogo (você vira mestre)</button>
-  <p class="muted">Convidar/remover e compartilhar ficha com o mestre: próximo bloco.</p></section>
- <section class="card"><button class="ghost" id="sair">Sair</button> <span class="muted" id="status"></span></section>
+ <div class="hero"><h1>Minhas fichas e jogos</h1><p>Crie uma ficha para usar sozinho ou um jogo para reunir o grupo.</p></div>
+ <div class="grid">
+  <section class="card"><h2>📜 Minhas fichas</h2><p class="muted">Cada ficha é sua. Compartilhe só com o mestre quando entrar num jogo.</p><ul id="fichas"></ul>
+   <input id="nome" placeholder="Nome do personagem"><input id="classe" placeholder="Classe (ex.: Bardo)">
+   <button id="criar">+ Criar ficha</button></section>
+  <section class="card"><h2>🎲 Meus jogos</h2><p class="muted">Você cria a campanha, vira mestre e convida os jogadores.</p><ul id="jogos"></ul>
+   <input id="jogo-nome" placeholder="Nome da campanha">
+   <button id="criar-jogo">+ Criar jogo</button>
+   <p class="muted">Convidar/remover e compartilhar ficha com o mestre: próximo bloco.</p></section>
+ </div>
+ <section class="card rodape"><button class="ghost" id="sair">Sair</button> <span class="muted" id="status"></span></section>
 </main>
+</div>
+<script>
+// só abre/fecha o modal de login; a lógica do app continua em app.js
+(function(){var m=document.getElementById('modal-login');
+ function abrir(){m.classList.remove('hidden');document.getElementById('entrar').focus();}
+ function fechar(){m.classList.add('hidden');}
+ document.querySelectorAll('[data-abrir-login]').forEach(function(b){b.addEventListener('click',abrir);});
+ document.getElementById('modal-fechar').addEventListener('click',fechar);
+ m.addEventListener('click',function(e){if(e.target===m)fechar();});
+ document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
+})();
+</script>
 <script src="app.js"></script></body></html>
