@@ -12,7 +12,7 @@ const ATRIBUTOS = [["forca","Força"],["destreza","Destreza"],["constituicao","C
 const PERICIAS = ["Acrobacia","Adestrar Animais","Arcanismo","Atletismo","Atuação","Enganação","Furtividade","História","Intimidação","Intuição","Investigação","Medicina","Natureza","Percepção","Persuasão","Prestidigitação","Religião","Sobrevivência"];
 let token = null, tokenClient = null, criando = false, renovacaoTimer = null;
 let estado = { jogos: [], fichas: [], convites: [], compartilhados: [] };
-let vista = "geral", jogoAberto = null, fichaAberta = null, abaFicha = "geral", modoLista = false;
+let vista = "geral", jogoAberto = null, fichaAberta = null, abaFicha = "ficha", modoLista = false;
 const filtros = { busca: "", sistema: "", ordem: "atividade", jogo: "" };
 const fichasSelecionadas = new Set();
 let rolagemQtd = 1, rolagemMod = 0;
@@ -154,7 +154,15 @@ function semearDemo() {
       pv_atual: 32, pv_maximo: 38, classe_armadura: 14, iniciativa: 3, bonus_proficiencia: 3,
       atributo_forca: 10, atributo_destreza: 14, atributo_constituicao: 12, atributo_inteligencia: 13,
       atributo_sabedoria: 11, atributo_carisma: 16, "pericia_Atuação": "sim", "pericia_Persuasão": "sim",
-      ataques: "Rapieira +6, dano 1d8+3 perfurante",
+      ataques: "Rapieira +6, dano 1d8+3 perfurante", subclasse: "Colégio do Conhecimento", antecedente: "Artista",
+      deslocamento: "9 m", dado_vida: "5d8", pv_temporario: 0, inspiracao: "sim",
+      "salvaguarda_destreza": "sim", "salvaguarda_carisma": "sim",
+      ataques_json: JSON.stringify([{ nome: "Rapieira", bonus: 6, dano: "1d8+3", tipo: "perfurante" }]),
+      itens_json: JSON.stringify([{ nome: "Alaúde", qtd: 1, peso: 1 }, { nome: "Poção de cura", qtd: 2, peso: 0.5 }]),
+      espacos_json: JSON.stringify([{ total: 4, usados: 1 }, { total: 3, usados: 0 }, { total: 2, usados: 0 }]),
+      atributo_conjuracao: "carisma", cd_magia: 14, bonus_ataque_magia: 6,
+      truques: "Zombaria Viciosa\nPrestidigitação", magias_preparadas: "Palavra Curativa\nSugestão",
+      moeda_po: 85, talentos: "", historia: "",
       macros: JSON.stringify([{ nome: "Inspiração de bardo", formula: "1d8" }]) } };
   demoStore.set("jogos", [{ id: jogo.id, nome: jogo.nome, linhas: [["campo","valor"],["nome",jogo.nome]] }]);
   demoStore.set("fichas", [{ id: ficha.id, nome: ficha.nome, linhas: Object.entries(ficha.dados).map(([k, v]) => [k, v]) }]);
@@ -440,7 +448,7 @@ function secaoMacros(f) {
       ${macrosDaFicha(f).map((m, i) => `<span class="macro-custom">${botao(m.nome, m.formula)}
         <button type="button" class="btn btn-mini perigo" data-excluir-macro="${i}" aria-label="Excluir macro ${esc(m.nome)}">✕</button></span>`).join("")}
     </div>
-    ${pericias.length ? "" : `<p class="muted">Marque perícias proficientes na aba Habilidades e elas viram macros aqui.</p>`}
+    ${pericias.length ? "" : `<p class="muted">Marque perícias proficientes na aba Ficha e elas viram macros aqui.</p>`}
   </section>`;
 }
 async function persistirMacros(f) {
@@ -463,7 +471,17 @@ function modalMacro(f) {
 function coletarFormFicha() {
   const form = $("form-ficha"); if (!form || !fichaAberta) return;
   new FormData(form).forEach((v, k) => fichaAberta.dados[k] = v);
-  form.querySelectorAll('input[type="checkbox"][name^="pericia_"]').forEach(c => fichaAberta.dados[c.name] = c.checked ? "sim" : "");
+  form.querySelectorAll('input[type="checkbox"][name]').forEach(c => fichaAberta.dados[c.name] = c.checked ? "sim" : "");
+  const ataques = ataquesLista(fichaAberta.dados);
+  form.querySelectorAll("[data-ataque]").forEach(inp => { const [i,k] = inp.dataset.ataque.split(":"); if (ataques[i]) ataques[i][k] = inp.value; });
+  if (form.querySelector("[data-ataque]") || abaFicha === "ficha") { fichaAberta.dados.ataques_json = JSON.stringify(ataques);
+    fichaAberta.dados.ataques = ataques.map(a => `${a.nome} +${a.bonus||0}, dano ${a.dano||""} ${a.tipo||""}`.trim()).join("; "); }
+  const itens = itensLista(fichaAberta.dados);
+  form.querySelectorAll("[data-item]").forEach(inp => { const [i,k] = inp.dataset.item.split(":"); if (itens[i]) itens[i][k] = inp.value; });
+  if (form.querySelector("[data-item]") || abaFicha === "mochila") fichaAberta.dados.itens_json = JSON.stringify(itens);
+  const espacos = espacosLista(fichaAberta.dados);
+  form.querySelectorAll("[data-espaco]").forEach(inp => { const [i,k] = inp.dataset.espaco.split(":"); espacos[i][k] = inp.value; });
+  if (form.querySelector("[data-espaco]") || abaFicha === "magias") fichaAberta.dados.espacos_json = JSON.stringify(espacos);
 }
 
 // ---------- telas ----------
@@ -554,75 +572,183 @@ function telaJogo(j) {
     <p class="muted">Convidar compartilha a planilha do jogo no Google Drive da pessoa. Papéis são organizacionais aqui; a permissão real é a do Drive (editar/ler).</p></section>`;
 }
 
-// ---------- ficha (abas, campos D&D do painel) ----------
-const ABAS = [["geral","Geral"],["combate","Combate"],["habilidades","Habilidades"],["inventario","Inventário"],["magias","Magias"],["historia","História"]];
+// ---------- ficha (réplica da ficha do espaço Muse) ----------
+const ABAS = [["ficha","Ficha"],["magias","Magias"],["mochila","Mochila"],["notas","Notas"]];
+const COR_CLASSE = {"Bárbaro":"#b3543f","Bardo":"#9b5de5","Bruxo":"#5e548e","Clérigo":"#c69a54","Druida":"#65b987","Feiticeiro":"#e07a5f","Guerreiro":"#8d6e63","Ladino":"#6a9dd8","Mago":"#4a6fa5","Monge":"#7fb5b5","Paladino":"#d4af37","Patrulheiro":"#5a9367"};
+const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]];
 const mod = v => { const m = Math.floor(((parseInt(v) || 10) - 10) / 2); return (m >= 0 ? "+" : "") + m; };
+const jsonSeguro = (v, padrao) => { try { const x = JSON.parse(v || ""); return x ?? padrao; } catch (e) { return padrao; } };
 function campoFicha(d, chave, rotulo, tipo, extra) {
   if (tipo === "textarea") return `<label class="campo largo"><span>${rotulo}</span><textarea name="${chave}" rows="4" ${extra || ""}>${esc(d[chave] || "")}</textarea></label>`;
   return `<label class="campo"><span>${rotulo}</span><input name="${chave}" type="${tipo || "text"}" value="${esc(d[chave] ?? "")}" ${extra || ""}></label>`;
 }
+function ataquesLista(d) {
+  const l = jsonSeguro(d.ataques_json, null);
+  if (Array.isArray(l)) return l;
+  return d.ataques ? [{ nome: String(d.ataques).split(/[,;]/)[0].trim() || "Ataque", bonus: (String(d.ataques).match(/\+(\d+)/) || [])[1] || "", dano: (String(d.ataques).match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)/i) || [])[1] || "", tipo: "" }] : [];
+}
+function itensLista(d) { const l = jsonSeguro(d.itens_json, []); return Array.isArray(l) ? l : []; }
+function espacosLista(d) { const l = jsonSeguro(d.espacos_json, []); return Array.from({length:9},(_,i)=>({total:(l[i]||{}).total||"",usados:(l[i]||{}).usados||0})); }
+function pendenciasFicha(f) {
+  const d = f.dados || {}, p = [];
+  if (!d.retrato) p.push(["ficha","retrato","Sem retrato do personagem"]);
+  if (!d.subclasse && (parseInt(d.nivel)||1) >= 3) p.push(["ficha","subclasse","Subclasse não escolhida (nível 3+)"]);
+  if (!d.pv_maximo) p.push(["ficha","pv_maximo","PV máximos não definidos"]);
+  if (!d.classe_armadura) p.push(["ficha","classe_armadura","Classe de armadura não definida"]);
+  if (!ataquesLista(d).length) p.push(["ficha","","Nenhum ataque cadastrado"]);
+  if (!d.antecedente) p.push(["ficha","antecedente","Antecedente em branco"]);
+  const conjurador = ["Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Mago","Paladino","Patrulheiro"].includes(d.classe || f.classe);
+  if (conjurador && !espacosLista(d).some(e => parseInt(e.total) > 0)) p.push(["magias","","Espaços de magia não definidos"]);
+  if (conjurador && !d.magias_preparadas && !d.magias_conhecidas) p.push(["magias","magias_preparadas","Nenhuma magia preparada/conhecida"]);
+  if (!d.historia) p.push(["notas","historia","História do personagem em branco"]);
+  return p;
+}
+function painel(titulo, corpo, classe) { return `<section class="ficha-painel ${classe||""}"><h3>${titulo}</h3>${corpo}</section>`; }
 function telaFicha(f) {
   const d = f.dados || {};
   const j = jogoPorId(f.jogoId);
-  const paineis = {
-    geral: `<div class="campos">
-      ${campoFicha(d, "nome_personagem", "Nome")}${campoFicha(d, "raca", "Raça/espécie")}
-      <label class="campo"><span>Classe</span><select name="classe">${opcoesClasses(d.classe || f.classe)}</select></label>
-      ${campoFicha(d, "subclasse", "Subclasse")}${campoFicha(d, "nivel", "Nível", "number", 'min="1" max="20"')}
-      ${campoFicha(d, "antecedente", "Antecedente")}${campoFicha(d, "alinhamento", "Alinhamento")}
-      ${campoFicha(d, "retrato", "Retrato (URL da imagem)")}${campoFicha(d, "experiencia", "Pontos de experiência", "number")}
-      ${campoFicha(d, "pv_atual", "PV atuais", "number")}${campoFicha(d, "pv_maximo", "PV máximos", "number")}${campoFicha(d, "pv_temporario", "PV temporários", "number")}
-      </div><h3 class="hub-h3">Atributos</h3><div class="atributos">
-      ${ATRIBUTOS.map(([k, rotulo]) => `<label class="atributo"><span>${rotulo}</span>
-        <input name="atributo_${k}" type="number" min="1" max="30" value="${esc(d["atributo_" + k] ?? 10)}" data-atributo="${k}">
-        <b id="mod-${k}">${mod(d["atributo_" + k])}</b></label>`).join("")}</div>`,
-    combate: `<div class="campos">
-      ${campoFicha(d, "classe_armadura", "Classe de armadura", "number")}${campoFicha(d, "iniciativa", "Iniciativa", "number")}
-      ${campoFicha(d, "deslocamento", "Deslocamento")}${campoFicha(d, "dado_vida", "Dado de vida")}
-      ${campoFicha(d, "bonus_proficiencia", "Bônus de proficiência", "number")}
-      ${campoFicha(d, "ataques", "Ataques (nome, bônus, dano)", "textarea")}
-      ${campoFicha(d, "resistencias", "Resistências e imunidades", "textarea")}
-      ${campoFicha(d, "condicoes", "Condições atuais", "textarea")}</div>`,
-    habilidades: `<h3 class="hub-h3">Perícias proficientes</h3><div class="pericias">
-      ${PERICIAS.map(p => `<label><input type="checkbox" name="pericia_${esc(p)}"${d["pericia_" + p] === "sim" ? " checked" : ""}> ${p}</label>`).join("")}</div>
-      <div class="campos">${campoFicha(d, "proficiencias", "Outras proficiências (armas, ferramentas, idiomas)", "textarea")}
-      ${campoFicha(d, "caracteristicas_raciais", "Características raciais", "textarea")}
-      ${campoFicha(d, "caracteristicas_classe", "Características de classe", "textarea")}
-      ${campoFicha(d, "talentos", "Talentos", "textarea")}
-      ${campoFicha(d, "habilidades_especiais", "Habilidades especiais", "textarea")}</div>`,
-    inventario: `<div class="campos">
-      ${campoFicha(d, "armas", "Armas", "textarea")}${campoFicha(d, "armaduras", "Armaduras e escudo", "textarea")}
-      ${campoFicha(d, "equipamentos", "Equipamentos", "textarea")}${campoFicha(d, "itens", "Itens especiais", "textarea")}
-      ${campoFicha(d, "dinheiro", "Dinheiro (PC/PP/PE/PO/PL)")}${campoFicha(d, "peso", "Peso carregado")}</div>`,
-    magias: `<div class="campos">
-      ${campoFicha(d, "atributo_conjuracao", "Atributo de conjuração")}${campoFicha(d, "cd_magia", "CD das magias", "number")}
-      ${campoFicha(d, "bonus_ataque_magia", "Bônus de ataque mágico", "number")}
-      ${campoFicha(d, "espacos_magia", "Espaços de magia (por nível)", "textarea")}
-      ${campoFicha(d, "magias_conhecidas", "Magias conhecidas", "textarea")}
-      ${campoFicha(d, "magias_preparadas", "Magias preparadas", "textarea")}</div>`,
-    historia: `<div class="campos">
-      ${campoFicha(d, "historia", "História do personagem", "textarea")}${campoFicha(d, "personalidade", "Personalidade", "textarea")}
-      ${campoFicha(d, "ideais", "Ideais", "textarea")}${campoFicha(d, "vinculos", "Vínculos", "textarea")}
-      ${campoFicha(d, "defeitos", "Defeitos", "textarea")}${campoFicha(d, "aparencia", "Aparência", "textarea")}
-      ${campoFicha(d, "anotacoes", "Anotações pessoais", "textarea")}</div>`,
-  };
+  const classe = d.classe || f.classe || "";
+  const cor = COR_CLASSE[classe] || "#c69a54";
+  const prof = bonusProficiencia(f);
+  const pvA = parseInt(d.pv_atual) || 0, pvM = parseInt(d.pv_maximo) || 0;
+  const pvPct = pvM ? Math.max(0, Math.min(100, pvA / pvM * 100)) : 0;
+  const ataques = ataquesLista(d), itens = itensLista(d), espacos = espacosLista(d);
+  const pesoTotal = itens.reduce((s,i)=>s+(parseFloat(i.peso)||0)*(parseInt(i.qtd)||1),0);
+  const moedas = ["pc","pp","pe","po","pl"].map(m=>parseInt(d["moeda_"+m])||0);
+  const totalPO = moedas[0]/100 + moedas[1]/10 + moedas[2]/2 + moedas[3] + moedas[4]*10;
+  const pend = pendenciasFicha(f);
+  const abaFichaHtml = `<div class="ficha-grade">
+    ${painel("Identidade", `<div class="campos">
+      ${campoFicha(d,"nome_personagem","Nome")}${campoFicha(d,"raca","Raça/espécie")}
+      <label class="campo"><span>Classe</span><select name="classe">${opcoesClasses(classe)}</select></label>
+      ${campoFicha(d,"subclasse","Subclasse")}${campoFicha(d,"nivel","Nível","number",'min="1" max="20"')}
+      ${campoFicha(d,"antecedente","Antecedente")}${campoFicha(d,"alinhamento","Alinhamento")}
+      ${campoFicha(d,"experiencia","Pontos de experiência","number")}${campoFicha(d,"retrato","Retrato (URL da imagem)")}
+      <label class="campo check-campo"><span>Inspiração</span><input type="checkbox" name="inspiracao"${d.inspiracao==="sim"?" checked":""}></label></div>`, "painel-identidade")}
+    ${painel("Atributos e salvaguardas", `<div class="atributos">
+      ${ATRIBUTOS.map(([k,rotulo])=>{const v=d["atributo_"+k]??10;const salva=d["salvaguarda_"+k]==="sim";
+        return `<div class="atributo"><span>${rotulo}</span>
+        <input name="atributo_${k}" type="number" min="1" max="30" value="${esc(v)}" data-atributo="${k}" aria-label="${rotulo}">
+        <b id="mod-${k}">${mod(v)}</b>
+        <label class="salvaguarda"><input type="checkbox" name="salvaguarda_${k}"${salva?" checked":""}> Salvaguarda <b id="salva-${k}">${fmtMod(modNum(v)+(salva?prof:0))}</b></label></div>`;}).join("")}</div>`)}
+    ${painel("Perícias", `<div class="pericias-lista">
+      ${PERICIAS.map(p=>{const proficiente=d["pericia_"+p]==="sim";const atr=PERICIA_ATRIBUTO[p];
+        const total=modNum(d["atributo_"+atr])+(proficiente?prof:0);
+        return `<label class="pericia-linha"><input type="checkbox" name="pericia_${esc(p)}"${proficiente?" checked":""}>
+        <span>${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span><b data-pericia-total="${esc(p)}">${fmtMod(total)}</b></label>`;}).join("")}
+      </div><p class="muted">Percepção passiva: <b id="percepcao-passiva">${10+modNum(d.atributo_sabedoria)+(d["pericia_Perceção"]==="sim"||d["pericia_Perceção"]==="sim"?prof:0)}</b></p>`)}
+    ${painel("Combate", `<div class="campos">
+      ${campoFicha(d,"classe_armadura","Classe de armadura","number")}${campoFicha(d,"iniciativa","Iniciativa","number")}
+      ${campoFicha(d,"deslocamento","Deslocamento")}${campoFicha(d,"bonus_proficiencia","Bônus de proficiência","number")}
+      ${campoFicha(d,"pv_atual","PV atuais","number")}${campoFicha(d,"pv_maximo","PV máximos","number")}${campoFicha(d,"pv_temporario","PV temporários","number")}
+      ${campoFicha(d,"dado_vida","Dado de vida (ex.: 5d8)")}${campoFicha(d,"dados_vida_usados","Dados de vida usados","number")}
+      <label class="campo"><span>Testes contra a morte — sucessos</span><input name="morte_sucessos" type="number" min="0" max="3" value="${esc(d.morte_sucessos??0)}"></label>
+      <label class="campo"><span>Testes contra a morte — falhas</span><input name="morte_falhas" type="number" min="0" max="3" value="${esc(d.morte_falhas??0)}"></label>
+      ${campoFicha(d,"condicoes","Condições atuais","textarea")}
+      ${campoFicha(d,"resistencias","Resistências e imunidades","textarea")}</div>`)}
+    ${painel("Ataques", `<div class="lista-estruturada" id="lista-ataques">
+      ${ataques.map((a,i)=>`<div class="linha-ataque">
+        <input data-ataque="${i}:nome" value="${esc(a.nome||"")}" placeholder="Nome" aria-label="Nome do ataque">
+        <input data-ataque="${i}:bonus" value="${esc(a.bonus??"")}" placeholder="+bônus" aria-label="Bônus de ataque">
+        <input data-ataque="${i}:dano" value="${esc(a.dano||"")}" placeholder="Dano (1d8+3)" aria-label="Dano">
+        <input data-ataque="${i}:tipo" value="${esc(a.tipo||"")}" placeholder="Tipo" aria-label="Tipo de dano">
+        <button type="button" class="btn btn-mini" data-macro-rolar="1d20${fmtMod(parseInt(a.bonus)||0)}" data-macro-rotulo="${esc(f.nome+" · "+(a.nome||"Ataque"))}" data-jogo-rolagem="${esc(f.jogoId)}">Atacar</button>
+        ${a.dano?`<button type="button" class="btn btn-mini" data-macro-rolar="${esc(String(a.dano).replace(/\s/g,""))}" data-macro-rotulo="${esc(f.nome+" · Dano "+(a.nome||""))}" data-jogo-rolagem="${esc(f.jogoId)}">Dano</button>`:""}
+        <button type="button" class="btn btn-mini perigo" data-remover-ataque="${i}" aria-label="Remover ataque">✕</button></div>`).join("") || '<p class="muted">Nenhum ataque ainda.</p>'}
+      </div><button type="button" class="btn btn-mini" data-adicionar-ataque>+ Adicionar ataque</button>`)}
+    ${painel("Talentos", `<div class="campos">${campoFicha(d,"talentos","Talentos","textarea")}</div>`)}
+    ${painel("Características", `<div class="campos">
+      ${campoFicha(d,"caracteristicas_raciais","Características raciais","textarea")}
+      ${campoFicha(d,"caracteristicas_classe","Características de classe","textarea")}
+      ${campoFicha(d,"habilidades_especiais","Habilidades especiais","textarea")}
+      ${campoFicha(d,"proficiencias","Outras proficiências (armas, ferramentas, idiomas)","textarea")}</div>`)}
+  </div>`;
+  const abaMagias = `<div class="ficha-grade">
+    ${painel("Conjuração", `<div class="campos">
+      <label class="campo"><span>Atributo de conjuração</span><select name="atributo_conjuracao">
+        <option value="">—</option>${ATRIBUTOS.map(([k,r])=>`<option value="${k}"${d.atributo_conjuracao===k?" selected":""}>${r}</option>`).join("")}</select></label>
+      ${campoFicha(d,"cd_magia","CD das magias","number")}${campoFicha(d,"bonus_ataque_magia","Bônus de ataque mágico","number")}
+      </div><p class="muted">CD sugerida: <b>${d.atributo_conjuracao?8+prof+modNum(d["atributo_"+d.atributo_conjuracao]):"—"}</b> · Ataque sugerido: <b>${d.atributo_conjuracao?fmtMod(prof+modNum(d["atributo_"+d.atributo_conjuracao])):"—"}</b></p>`)}
+    ${painel("Espaços de magia", `<div class="espacos">
+      ${espacos.map((e,i)=>`<div class="espaco-nivel"><b>${i+1}º</b>
+        <label>Total <input data-espaco="${i}:total" type="number" min="0" max="9" value="${esc(e.total)}"></label>
+        <label>Usados <input data-espaco="${i}:usados" type="number" min="0" max="9" value="${esc(e.usados)}"></label>
+        <span class="pips">${Array.from({length:parseInt(e.total)||0},(_,k)=>`<i class="${k<(parseInt(e.usados)||0)?"usado":""}"></i>`).join("")}</span></div>`).join("")}
+      </div><button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo (restaura espaços e PV)</button>`)}
+    ${painel("Magias", `<div class="campos">
+      ${campoFicha(d,"truques","Truques","textarea")}
+      ${campoFicha(d,"magias_conhecidas","Magias conhecidas","textarea")}
+      ${campoFicha(d,"magias_preparadas","Magias preparadas","textarea")}</div>`)}
+    ${painel("Catálogo de magias", `<input type="search" id="busca-magia" placeholder="Buscar magia do catálogo…" aria-label="Buscar magia">
+      <div class="catalogo-magias" id="catalogo-magias">${CATALOGO_MAGIAS.map(([nome,nivel,escola])=>
+        `<div class="magia-item" data-magia-nome="${esc(nome.toLowerCase())}"><span><b>${nome}</b> <small>${nivel===0?"Truque":nivel+"º nível"} · ${escola}</small></span>
+        <button type="button" class="btn btn-mini" data-adicionar-magia="${esc(nome)}">+ Preparar</button></div>`).join("")}</div>
+      <p class="muted">Catálogo resumido embutido (nome/nível/escola). O catálogo completo do espaço (489 magias) não veio para o HUB ainda.</p>`)}
+  </div>`;
+  const abaMochila = `<div class="ficha-grade">
+    ${painel("Moedas", `<div class="campos moedas">
+      ${[["pc","PC (cobre)"],["pp","PP (prata)"],["pe","PE (electro)"],["po","PO (ouro)"],["pl","PL (platina)"]].map(([m,r])=>campoFicha(d,"moeda_"+m,r,"number")).join("")}
+      </div><p class="muted">Total equivalente: <b>${totalPO.toFixed(2).replace(".",",")} PO</b></p>
+      <div class="campos">${campoFicha(d,"dinheiro","Dinheiro (anotação livre)")}${campoFicha(d,"peso","Peso carregado (anotação)")}${campoFicha(d,"capacidade_carga","Capacidade de carga")}</div>`)}
+    ${painel("Itens", `<div class="lista-estruturada" id="lista-itens">
+      ${itens.map((it,i)=>`<div class="linha-item">
+        <input data-item="${i}:nome" value="${esc(it.nome||"")}" placeholder="Item" aria-label="Nome do item">
+        <input data-item="${i}:qtd" type="number" min="0" value="${esc(it.qtd??1)}" aria-label="Quantidade">
+        <input data-item="${i}:peso" type="number" step="0.1" min="0" value="${esc(it.peso??"")}" placeholder="Peso" aria-label="Peso">
+        <button type="button" class="btn btn-mini perigo" data-remover-item="${i}" aria-label="Remover item">✕</button></div>`).join("") || '<p class="muted">Mochila vazia.</p>'}
+      </div><button type="button" class="btn btn-mini" data-adicionar-item>+ Adicionar item</button>
+      <p class="muted">Peso dos itens: <b>${pesoTotal.toFixed(1).replace(".",",")}</b></p>`)}
+    ${painel("Equipamento", `<div class="campos">
+      ${campoFicha(d,"armas","Armas","textarea")}${campoFicha(d,"armaduras","Armaduras e escudo","textarea")}
+      ${campoFicha(d,"equipamentos","Equipamentos","textarea")}${campoFicha(d,"itens","Itens especiais","textarea")}</div>`)}
+  </div>`;
+  const abaNotas = `<div class="ficha-grade">
+    ${painel("História", `<div class="campos">
+      ${campoFicha(d,"historia","História do personagem","textarea")}${campoFicha(d,"aparencia","Aparência","textarea")}</div>`)}
+    ${painel("Personalidade", `<div class="campos">
+      ${campoFicha(d,"personalidade","Traços de personalidade","textarea")}${campoFicha(d,"ideais","Ideais","textarea")}
+      ${campoFicha(d,"vinculos","Vínculos","textarea")}${campoFicha(d,"defeitos","Defeitos","textarea")}</div>`)}
+    ${painel("Anotações", `<div class="campos">${campoFicha(d,"anotacoes","Anotações pessoais","textarea")}</div>`)}
+  </div>`;
+  const paineis = { ficha: abaFichaHtml, magias: abaMagias, mochila: abaMochila, notas: abaNotas };
   return `<button type="button" class="btn voltar" data-abrir-jogo="${esc(f.jogoId)}">← ${esc(j ? j.nome : "Jogo")}</button>
-  <header class="ficha-cabecalho">${retratoFicha(f)}<div>
-    <h1>${esc(f.nome)}</h1>
-    <p class="muted">${esc([f.raca, f.classe].filter(Boolean).join(" · "))} · Nível ${f.nivel || 1} · ${esc(j ? j.sistema : "")}</p>
-    <p class="meta">📁 Jogo: <b>${esc(j ? j.nome : "—")}</b>${f.origemId ? " · cópia de outra ficha" : ""}</p></div>
-    <div class="hub-acoes"><button type="button" class="btn-primario" id="salvar-ficha">Salvar ficha</button>
+  <header class="ficha-hero" style="--cor-classe:${cor}">
+    <div class="ficha-hero-retrato">${d.retrato?`<img src="${esc(d.retrato)}" alt="">`:`<span>${esc((f.nome||"?").trim().charAt(0).toUpperCase())}</span>`}</div>
+    <div class="ficha-hero-info"><p class="ficha-hero-eyebrow">${esc(classe||"Aventureiro")}${d.subclasse?" · "+esc(d.subclasse):""}</p>
+      <h1>${esc(d.nome_personagem||f.nome)}</h1>
+      <p>${esc([d.raca||f.raca,classe].filter(Boolean).join(" · "))} · Nível ${d.nivel||f.nivel||1} · ${esc(j?j.sistema:"")}</p>
+      <p class="meta">📁 Jogo: <b>${esc(j?j.nome:"—")}</b>${f.origemId?" · cópia de outra ficha":""}${d.antecedente?" · "+esc(d.antecedente):""}</p></div>
+    <div class="hub-acoes"><span class="autosave-status" id="autosave-status" aria-live="polite"></span>
+    <button type="button" class="btn-primario" id="salvar-ficha">Salvar ficha</button>
     <button type="button" class="btn" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
     <button type="button" class="btn" data-exportar-ficha="${esc(f.id)}">Exportar JSON</button>
-    <button type="button" class="btn" data-arquivar-ficha="${esc(f.id)}">Arquivar</button></div></header>
+    <button type="button" class="btn" data-arquivar-ficha="${esc(f.id)}">Arquivar</button></div>
+  </header>
+  <div class="faixa-combate" role="region" aria-label="Faixa de combate">
+    <div class="faixa-pv"><span>PV</span><button type="button" class="btn btn-mini" data-pv-delta="-1" aria-label="Perder 1 PV">−</button>
+      <b id="faixa-pv">${pvA}/${pvM||"—"}${parseInt(d.pv_temporario)?` (+${d.pv_temporario})`:""}</b>
+      <button type="button" class="btn btn-mini" data-pv-delta="1" aria-label="Recuperar 1 PV">+</button>
+      <span class="pv-barra faixa-barra"><span style="width:${pvPct}%"></span></span></div>
+    <div class="faixa-stat"><span>CA</span><b>${esc(d.classe_armadura||"—")}</b></div>
+    <button type="button" class="faixa-stat faixa-rolar" data-macro-rolar="1d20${fmtMod(parseInt(d.iniciativa)||modNum(d.atributo_destreza))}" data-macro-rotulo="${esc(f.nome+" · Iniciativa")}" data-jogo-rolagem="${esc(f.jogoId)}"><span>Iniciativa 🎲</span><b>${fmtMod(parseInt(d.iniciativa)||modNum(d.atributo_destreza))}</b></button>
+    <div class="faixa-stat"><span>Deslocamento</span><b>${esc(d.deslocamento||"—")}</b></div>
+    <div class="faixa-stat"><span>Proficiência</span><b>${fmtMod(prof)}</b></div>
+    <button type="button" class="faixa-stat faixa-rolar ${d.inspiracao==="sim"?"inspirado":""}" data-alternar-inspiracao aria-pressed="${d.inspiracao==="sim"}"><span>Inspiração</span><b>${d.inspiracao==="sim"?"★":"☆"}</b></button>
+    <button type="button" class="btn btn-mini" data-descanso-curto>Descanso curto</button>
+    <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo</button>
+  </div>
   ${secaoMacros(f)}
-  <nav class="abas" role="tablist">${ABAS.map(([id, rotulo]) =>
-    `<button type="button" role="tab" data-aba="${id}" class="${abaFicha === id ? "ativa" : ""}">${rotulo}</button>`).join("")}</nav>
-  <form id="form-ficha" class="painel-aba">${paineis[abaFicha]}</form>
+  <nav class="abas" role="tablist">${ABAS.map(([id,rotulo])=>
+    `<button type="button" role="tab" data-aba="${id}" class="${abaFicha===id?"ativa":""}">${rotulo}</button>`).join("")}</nav>
+  <form id="form-ficha" class="painel-aba">${paineis[abaFicha]||paineis.ficha}</form>
   ${painelRolador(f.jogoId)}
-  <p class="muted">Salvar grava na planilha desta ficha ${DEMO ? "(demo: só neste navegador)" : "na sua conta Google"}.</p>`;
+  <aside class="doca-pendencias" aria-label="Pendências da ficha">
+    <h3>Pendências ${pend.length?`(${pend.length})`:""}</h3>
+    ${pend.length?`<ul>${pend.map(([aba,campoP,texto])=>`<li><button type="button" data-pendencia="${aba}:${campoP}">${texto}</button></li>`).join("")}</ul>`
+      :'<p class="muted">Nada pendente. Ficha completa ✓</p>'}
+  </aside>
+  <p class="muted">Autosave ligado: alterações gravam sozinhas ${DEMO?"neste navegador (demo)":"na planilha da ficha, na sua conta Google"}.</p>`;
 }
-
 function renderConteudo(manterFocoBusca) {
   const c = $("hub-conteudo"); if (!c) return;
   document.querySelectorAll("[data-vista]").forEach(b => b.classList.toggle("ativa", b.dataset.vista === vista && !jogoAberto && !fichaAberta));
@@ -636,6 +762,7 @@ function renderConteudo(manterFocoBusca) {
   const imp = $("importar-btn"); if (imp) imp.onclick = () => $("importar-arquivo").click();
   const arq = $("importar-arquivo"); if (arq) arq.onchange = () => importarArquivo(arq.files[0]);
   const salvar = $("salvar-ficha"); if (salvar) salvar.onclick = salvarFichaAberta;
+  ligarAutosave();
   document.querySelectorAll("[data-atributo]").forEach(inp => inp.oninput = () => { $("mod-" + inp.dataset.atributo).textContent = mod(inp.value); });
   atualizarSelecao();
 }
@@ -778,7 +905,8 @@ async function abrirFicha(id) {
     const { linhas } = await lerLinhas(id, "ficha");
     const dados = { ...(ficha.dados || {}) };
     linhas.forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") dados[l[0]] = l[1]; });
-    ficha.dados = dados; fichaAberta = ficha; jogoAberto = null; abaFicha = "geral";
+    Object.assign(dados, jsonSeguro(dados.ficha_json, {}));
+    ficha.dados = dados; fichaAberta = ficha; jogoAberto = null; abaFicha = "ficha";
     renderConteudo(); window.scrollTo({ top: 0 });
   } catch (e) { status("Não consegui abrir a ficha: " + e.message); }
   finally { pararLoading(); }
@@ -786,13 +914,13 @@ async function abrirFicha(id) {
 async function salvarFichaAberta() {
   if (!fichaAberta || criando) return;
   // coleta a aba visível e mescla com o restante já carregado
-  const form = $("form-ficha"); const novos = { ...fichaAberta.dados };
-  new FormData(form).forEach((v, k) => novos[k] = v);
-  form.querySelectorAll('input[type="checkbox"][name^="pericia_"]').forEach(c => novos[c.name] = c.checked ? "sim" : "");
+  coletarFormFicha();
+  const novos = { ...fichaAberta.dados };
   if (!String(novos.nome_personagem || "").trim()) return status("Dê um nome ao personagem.");
   criando = true; loading("Salvando a ficha…");
   try {
     novos.jogo_id = fichaAberta.jogoId; novos.sistema = SISTEMA;
+    novos.ficha_json = JSON.stringify(novos);
     const { linhas, aba } = await lerLinhas(fichaAberta.id, "ficha");
     await gravarLinhas(fichaAberta.id, "ficha", mesclarLinhas(linhas, novos), aba);
     if (!DEMO) await api(`https://www.googleapis.com/drive/v3/files/${fichaAberta.id}`,
@@ -802,6 +930,60 @@ async function salvarFichaAberta() {
     salvarMeta(); status("Ficha salva."); renderConteudo();
   } catch (e) { status("Não consegui salvar: " + e.message); }
   finally { criando = false; pararLoading(); }
+}
+
+// ---------- autosave da ficha (local demo / planilha Sheets) ----------
+let autosaveTimer = null, autosalvando = false;
+function marcarAutosave(texto) { const el = $("autosave-status"); if (el) el.textContent = texto; }
+function agendarAutosave() {
+  if (!fichaAberta) return;
+  marcarAutosave("Alterações pendentes…");
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(autosalvarFicha, 700);
+}
+async function autosalvarFicha() {
+  if (!fichaAberta || autosalvando) { if (fichaAberta) agendarAutosave(); return; }
+  coletarFormFicha();
+  const f = fichaAberta, novos = { ...f.dados, jogo_id: f.jogoId, sistema: SISTEMA };
+  novos.ficha_json = JSON.stringify(novos);
+  autosalvando = true; marcarAutosave("Salvando…");
+  try {
+    const { linhas, aba } = await lerLinhas(f.id, "ficha");
+    await gravarLinhas(f.id, "ficha", mesclarLinhas(linhas, novos), aba);
+    Object.assign(f, { nome: novos.nome_personagem || f.nome, raca: novos.raca || "", classe: novos.classe || "",
+      nivel: parseInt(novos.nivel) || 1, retrato: novos.retrato || "", dados: novos, atividadeEm: new Date().toISOString() });
+    salvarMeta();
+    marcarAutosave("Salvo às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+  } catch (e) { marcarAutosave("Autosave falhou: " + e.message); }
+  finally { autosalvando = false; }
+}
+function ligarAutosave() {
+  const form = $("form-ficha"); if (!form) return;
+  form.addEventListener("input", e => {
+    if (e.target.id === "busca-magia") {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll(".magia-item").forEach(m => m.style.display = m.dataset.magiaNome.includes(q) ? "" : "none");
+      return;
+    }
+    coletarFormFicha(); atualizarDerivados(); agendarAutosave();
+  });
+  form.addEventListener("change", () => { coletarFormFicha(); atualizarDerivados(); agendarAutosave(); });
+}
+function atualizarDerivados() {
+  if (!fichaAberta) return;
+  const d = fichaAberta.dados, prof = bonusProficiencia(fichaAberta);
+  ATRIBUTOS.forEach(([k]) => {
+    const m = $("mod-" + k); if (m) m.textContent = mod(d["atributo_" + k]);
+    const s = $("salva-" + k); if (s) s.textContent = fmtMod(modNum(d["atributo_" + k]) + (d["salvaguarda_" + k] === "sim" ? prof : 0));
+  });
+  document.querySelectorAll("[data-pericia-total]").forEach(el => {
+    const p = el.dataset.periciaTotal;
+    el.textContent = fmtMod(modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) + (d["pericia_" + p] === "sim" ? prof : 0));
+  });
+  const pp = $("percepcao-passiva");
+  if (pp) pp.textContent = 10 + modNum(d.atributo_sabedoria) + (d["pericia_Perceção"] === "sim" ? prof : 0);
+  const faixa = $("faixa-pv");
+  if (faixa) faixa.textContent = `${parseInt(d.pv_atual)||0}/${d.pv_maximo||"—"}${parseInt(d.pv_temporario)?` (+${d.pv_temporario})`:""}`;
 }
 async function exportarFicha(ficha) {
   try { const { linhas } = await lerLinhas(ficha.id, "ficha");
@@ -942,6 +1124,47 @@ document.addEventListener("click", async e => {
     salvarMeta(); status(`Você entrou em “${c.jogoNome}”. Crie ou duplique sua ficha para esse jogo.`); return renderConteudo(); }
   if (el = alvo("[data-recusar-convite]")) { estado.convites = estado.convites.filter(x => x.id !== el.dataset.recusarConvite);
     salvarMeta(); status("Convite recusado."); return renderConteudo(); }
+  if (el = alvo("[data-pv-delta]")) { coletarFormFicha();
+    const d = fichaAberta.dados, max = parseInt(d.pv_maximo) || Infinity;
+    d.pv_atual = Math.max(0, Math.min(max, (parseInt(d.pv_atual) || 0) + parseInt(el.dataset.pvDelta)));
+    agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-alternar-inspiracao]")) { coletarFormFicha();
+    fichaAberta.dados.inspiracao = fichaAberta.dados.inspiracao === "sim" ? "" : "sim";
+    agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-descanso-curto]")) { coletarFormFicha();
+    status("Descanso curto: gaste dados de vida e ajuste os PV na ficha."); agendarAutosave(); return; }
+  if (alvo("[data-descanso-longo]")) { coletarFormFicha(); const d = fichaAberta.dados;
+    if (d.pv_maximo) d.pv_atual = d.pv_maximo;
+    d.pv_temporario = 0; d.morte_sucessos = 0; d.morte_falhas = 0;
+    const espacos = espacosLista(d); espacos.forEach(e => e.usados = 0);
+    d.espacos_json = JSON.stringify(espacos);
+    const totalDados = parseInt(String(d.dado_vida || "").match(/^(\d+)/)?.[1]) || parseInt(d.nivel) || 1;
+    d.dados_vida_usados = Math.max(0, (parseInt(d.dados_vida_usados) || 0) - Math.max(1, Math.floor(totalDados / 2)));
+    status("Descanso longo: PV e espaços de magia restaurados."); agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-adicionar-ataque]")) { coletarFormFicha();
+    const a = ataquesLista(fichaAberta.dados); a.push({ nome: "", bonus: "", dano: "", tipo: "" });
+    fichaAberta.dados.ataques_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
+  if (el = alvo("[data-remover-ataque]")) { coletarFormFicha();
+    const a = ataquesLista(fichaAberta.dados); a.splice(parseInt(el.dataset.removerAtaque), 1);
+    fichaAberta.dados.ataques_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-adicionar-item]")) { coletarFormFicha();
+    const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "" });
+    fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
+  if (el = alvo("[data-remover-item]")) { coletarFormFicha();
+    const a = itensLista(fichaAberta.dados); a.splice(parseInt(el.dataset.removerItem), 1);
+    fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
+  if (el = alvo("[data-adicionar-magia]")) { coletarFormFicha(); const d = fichaAberta.dados;
+    const nome = el.dataset.adicionarMagia;
+    const atuais = String(d.magias_preparadas || "").split("\n").map(s => s.trim()).filter(Boolean);
+    if (!atuais.includes(nome)) atuais.push(nome);
+    d.magias_preparadas = atuais.join("\n");
+    status(`“${nome}” entrou nas magias preparadas.`); agendarAutosave(); return renderConteudo(); }
+  if (el = alvo("[data-pendencia]")) { coletarFormFicha();
+    const [aba, campoP] = el.dataset.pendencia.split(":");
+    abaFicha = aba; renderConteudo();
+    const alvoCampo = campoP && document.querySelector(`[name="${campoP}"]`);
+    if (alvoCampo) { alvoCampo.scrollIntoView({ behavior: "smooth", block: "center" }); alvoCampo.focus(); }
+    return; }
   if (el = alvo("[data-aba]")) { // preserva o que foi digitado na aba atual
     coletarFormFicha();
     abaFicha = el.dataset.aba; return renderConteudo(); }
