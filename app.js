@@ -15,6 +15,12 @@ let estado = { jogos: [], fichas: [], convites: [], compartilhados: [] };
 let vista = "geral", jogoAberto = null, fichaAberta = null, abaFicha = "geral", modoLista = false;
 const filtros = { busca: "", sistema: "", ordem: "atividade", jogo: "" };
 const fichasSelecionadas = new Set();
+let rolagemQtd = 1, rolagemMod = 0;
+const PASTAS_JOURNAL = ["NPCs", "Locais", "Itens", "Anotações"];
+const PERICIA_ATRIBUTO = { "Acrobacia":"destreza","Adestrar Animais":"sabedoria","Arcanismo":"inteligencia","Atletismo":"forca",
+  "Atuação":"carisma","Enganação":"carisma","Furtividade":"destreza","História":"inteligencia","Intimidação":"carisma",
+  "Intuição":"sabedoria","Investigação":"inteligencia","Medicina":"sabedoria","Natureza":"inteligencia","Percepção":"sabedoria",
+  "Persuasão":"carisma","Prestidigitação":"destreza","Religião":"inteligencia","Sobrevivência":"sabedoria" };
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid = p => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -103,7 +109,8 @@ function mesclarLinhas(linhas, valores) {
 function salvarMeta() {
   const meta = { jogos: {}, fichas: {}, convites: estado.convites, compartilhados: estado.compartilhados };
   estado.jogos.forEach(j => meta.jogos[j.id] = { sistema: j.sistema, edicao: j.edicao, descricao: j.descricao, capa: j.capa,
-    visibilidade: j.visibilidade, arquivado: !!j.arquivado, participantes: j.participantes || [], atividadeEm: j.atividadeEm });
+    visibilidade: j.visibilidade, arquivado: !!j.arquivado, participantes: j.participantes || [], atividadeEm: j.atividadeEm,
+    journal: j.journal || [], pastasJournal: j.pastasJournal || [] });
   estado.fichas.forEach(f => meta.fichas[f.id] = { jogoId: f.jogoId, raca: f.raca, classe: f.classe, nivel: f.nivel,
     retrato: f.retrato, arquivada: !!f.arquivada, origemId: f.origemId || "", atividadeEm: f.atividadeEm });
   metaStore.set(meta);
@@ -112,7 +119,7 @@ async function carregarEstado() {
   const [fichasBrutas, jogosBrutos] = await Promise.all([listar("ficha"), listar("jogo")]);
   const meta = metaStore.get();
   estado.jogos = jogosBrutos.map(j => ({ id: j.id, nome: j.nome, sistema: "D&D 5.5", edicao: "", descricao: "", capa: "",
-    visibilidade: "privado", arquivado: false, participantes: [], atividadeEm: j.modificadoEm || "", ...(meta.jogos || {})[j.id] }));
+    visibilidade: "privado", arquivado: false, participantes: [], atividadeEm: j.modificadoEm || "", journal: [], pastasJournal: [], ...(meta.jogos || {})[j.id] }));
   estado.fichas = fichasBrutas.map(f => {
     const dados = {};
     (f.linhas || []).forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") dados[l[0]] = l[1]; });
@@ -137,10 +144,18 @@ function semearDemo() {
   localStorage.setItem("rpg-hub-semeado", "1");
   const jogo = { id: uid("demo-jogo"), nome: "A Maldição de Strahd", sistema: "D&D 5.5", edicao: "2024",
     descricao: "Campanha de terror gótico em Baróvia.", capa: "", visibilidade: "privado", arquivado: false,
-    participantes: [{ nome: "Você", email: "", papel: "Proprietário" }], atividadeEm: new Date().toISOString() };
+    participantes: [{ nome: "Você", email: "", papel: "Proprietário" }], atividadeEm: new Date().toISOString(),
+    pastasJournal: [], journal: [
+      { id: uid("nota"), pasta: "NPCs", titulo: "Strahd von Zarovich", conteudo: "O senhor de Baróvia. Nunca aparece sem um convite… ou sem um motivo.", em: new Date().toISOString() },
+      { id: uid("nota"), pasta: "Locais", titulo: "Vila de Baróvia", conteudo: "Casas vazias, névoa constante e a mansão do burgomestre.", em: new Date().toISOString() } ] };
   const ficha = { id: uid("demo-ficha"), nome: "Endrik", jogoId: jogo.id, raca: "Humano", classe: "Bardo", nivel: 5,
     retrato: "", arquivada: false, origemId: "", atividadeEm: new Date().toISOString(),
-    dados: { nome_personagem: "Endrik", classe: "Bardo", raca: "Humano", nivel: 5, jogo_id: jogo.id } };
+    dados: { nome_personagem: "Endrik", classe: "Bardo", raca: "Humano", nivel: 5, jogo_id: jogo.id,
+      pv_atual: 32, pv_maximo: 38, classe_armadura: 14, iniciativa: 3, bonus_proficiencia: 3,
+      atributo_forca: 10, atributo_destreza: 14, atributo_constituicao: 12, atributo_inteligencia: 13,
+      atributo_sabedoria: 11, atributo_carisma: 16, "pericia_Atuação": "sim", "pericia_Persuasão": "sim",
+      ataques: "Rapieira +6, dano 1d8+3 perfurante",
+      macros: JSON.stringify([{ nome: "Inspiração de bardo", formula: "1d8" }]) } };
   demoStore.set("jogos", [{ id: jogo.id, nome: jogo.nome, linhas: [["campo","valor"],["nome",jogo.nome]] }]);
   demoStore.set("fichas", [{ id: ficha.id, nome: ficha.nome, linhas: Object.entries(ficha.dados).map(([k, v]) => [k, v]) }]);
   estado.jogos = [jogo]; estado.fichas = [ficha];
@@ -246,6 +261,211 @@ function ligarFiltros() {
   const o = $("f-ordem"); if (o) o.onchange = () => { filtros.ordem = o.value; renderConteudo(); };
 }
 
+
+// ---------- rolador de dados + historico (referencia: mesa virtual) ----------
+const historicoStore = {
+  get: () => { try { return JSON.parse(localStorage.getItem("rpg-hub-rolagens") || "[]"); } catch (e) { return []; } },
+  set: v => localStorage.setItem("rpg-hub-rolagens", JSON.stringify(v.slice(0, 50))),
+};
+function parseFormula(formula) {
+  const m = String(formula || "").trim().match(/^(\d*)\s*d\s*(\d+)\s*([+-]\s*\d+)?$/i);
+  if (!m) return null;
+  const qtd = Math.min(100, Math.max(1, parseInt(m[1]) || 1));
+  const faces = parseInt(m[2]);
+  if (!faces || faces < 2 || faces > 1000) return null;
+  const modificador = m[3] ? parseInt(m[3].replace(/\s/g, "")) : 0;
+  return { qtd, faces, modificador, texto: `${qtd}d${faces}${modificador ? (modificador > 0 ? "+" + modificador : modificador) : ""}` };
+}
+function rolarFormula(formula, rotulo, jogoId) {
+  const p = parseFormula(formula);
+  if (!p) { status(`Fórmula inválida: “${formula}”. Use algo como 1d20+5 ou 2d6.`); return null; }
+  const resultados = Array.from({ length: p.qtd }, () => 1 + Math.floor(Math.random() * p.faces));
+  const total = resultados.reduce((a, b) => a + b, 0) + p.modificador;
+  const entrada = { id: uid("rolagem"), rotulo: rotulo || "Rolagem", formula: p.texto, resultados,
+    modificador: p.modificador, total, jogoId: jogoId || "", em: new Date().toISOString(),
+    critico: p.faces === 20 && p.qtd === 1 ? (resultados[0] === 20 ? "acerto" : resultados[0] === 1 ? "falha" : "") : "" };
+  historicoStore.set([entrada, ...historicoStore.get()]);
+  status(`${entrada.rotulo}: ${p.texto} → [${resultados.join(", ")}]${p.modificador ? (p.modificador > 0 ? " +" + p.modificador : " " + p.modificador) : ""} = ${total}${entrada.critico === "acerto" ? " · CRÍTICO!" : entrada.critico === "falha" ? " · falha crítica" : ""}`);
+  return entrada;
+}
+function painelRolador(jogoId) {
+  const historico = historicoStore.get().filter(r => !jogoId || r.jogoId === jogoId).slice(0, 10);
+  return `<section class="mesa-painel" aria-label="Rolador de dados">
+    <div class="hub-topo"><h2 class="hub-h2">🎲 Rolador de dados</h2>
+      ${historico.length ? `<button type="button" class="btn btn-mini" data-limpar-rolagens>Limpar histórico</button>` : ""}</div>
+    <div class="rolador-linha">
+      <label>Qtd.<input id="rolag-qtd" type="number" min="1" max="100" value="${rolagemQtd}"></label>
+      ${[4,6,8,10,12,20,100].map(f => `<button type="button" class="btn dado-btn" data-rolar-dado="${f}" data-jogo-rolagem="${esc(jogoId || "")}">d${f}</button>`).join("")}
+      <label>Mod.<input id="rolag-mod" type="number" value="${rolagemMod}"></label>
+    </div>
+    <div class="rolador-linha">
+      <input id="rolag-formula" placeholder="Fórmula livre: 2d6+3, 1d20+5…" aria-label="Fórmula de dados">
+      <button type="button" class="btn-primario" data-rolar-formula data-jogo-rolagem="${esc(jogoId || "")}">Rolar</button>
+    </div>
+    ${historico.length ? `<ul class="historico-rolagens">${historico.map(r => `<li class="${r.critico ? "critico-" + r.critico : ""}">
+      <span><b>${esc(r.rotulo)}</b> <span class="muted">${esc(r.formula)} → [${r.resultados.join(", ")}]${r.modificador ? (r.modificador > 0 ? " +" + r.modificador : " " + r.modificador) : ""}</span></span>
+      <b class="rolagem-total">${r.total}</b></li>`).join("")}</ul>`
+      : `<p class="muted">Nenhuma rolagem ainda nesta mesa. Toque num dado para começar.</p>`}
+  </section>`;
+}
+
+// ---------- tokens dos personagens na mesa ----------
+function secaoTokens(j, fichas) {
+  if (!fichas.length) return "";
+  return `<section aria-label="Tokens dos personagens"><h2 class="hub-h2">Tokens na mesa</h2>
+    <div class="tokens">${fichas.map(f => {
+      const d = f.dados || {}; const pvMax = parseInt(d.pv_maximo) || 0; const pv = parseInt(d.pv_atual);
+      const pct = pvMax && !isNaN(pv) ? Math.max(0, Math.min(100, Math.round(pv / pvMax * 100))) : null;
+      return `<button type="button" class="token" data-abrir-ficha="${esc(f.id)}" title="Abrir ficha de ${esc(f.nome)}">
+        <span class="token-circulo">${f.retrato ? `<img src="${esc(f.retrato)}" alt="">` : esc((f.nome || "?").trim().charAt(0).toUpperCase())}</span>
+        <b>${esc(f.nome)}</b><span class="muted">${esc(f.classe || "")} · Nv ${f.nivel || 1}</span>
+        ${pct !== null ? `<span class="pv-barra"><span style="width:${pct}%"></span></span><span class="muted">PV ${pv}/${pvMax}</span>` : ""}
+        ${d.classe_armadura ? `<span class="selo">CA ${esc(d.classe_armadura)}</span>` : ""}</button>`;
+    }).join("")}</div></section>`;
+}
+
+// ---------- journal: pastas e notas dentro do jogo ----------
+function secaoJournal(j) {
+  const notas = j.journal || [];
+  const pastas = [...new Set([...PASTAS_JOURNAL, ...(j.pastasJournal || []), ...notas.map(n => n.pasta)])];
+  return `<section aria-label="Journal da campanha">
+    <div class="hub-topo"><h2 class="hub-h2">📓 Journal da campanha</h2>
+      <div class="hub-acoes"><button type="button" class="btn btn-mini" data-nova-pasta="${esc(j.id)}">+ Nova pasta</button>
+      <button type="button" class="btn-primario btn-mini" data-nova-nota="${esc(j.id)}|">+ Nova nota</button></div></div>
+    <div class="journal">${pastas.map(pasta => {
+      const daPasta = notas.filter(n => n.pasta === pasta);
+      return `<details class="journal-pasta" ${daPasta.length ? "open" : ""}>
+        <summary>📁 ${esc(pasta)} <span class="muted">(${daPasta.length})</span></summary>
+        ${daPasta.length ? `<ul class="journal-notas">${daPasta.map(n => `<li>
+          <button type="button" class="journal-nota" data-abrir-nota="${esc(j.id)}|${esc(n.id)}">
+            <b>${esc(n.titulo)}</b><span class="muted">${esc(String(n.conteudo || "").slice(0, 90))}</span></button>
+          <button type="button" class="btn btn-mini perigo" data-excluir-nota="${esc(j.id)}|${esc(n.id)}" aria-label="Excluir nota ${esc(n.titulo)}">✕</button>
+        </li>`).join("")}</ul>` : `<p class="muted journal-vazia">Pasta vazia.</p>`}
+        <button type="button" class="btn btn-mini" data-nova-nota="${esc(j.id)}|${esc(pasta)}">+ Nota em ${esc(pasta)}</button>
+      </details>`;
+    }).join("")}</div></section>`;
+}
+function modalNota(jogo, nota, pastaFixa) {
+  const n = nota || { pasta: pastaFixa || "Anotações", titulo: "", conteudo: "" };
+  const pastas = [...new Set([...PASTAS_JOURNAL, ...(jogo.pastasJournal || []), ...(jogo.journal || []).map(x => x.pasta)])];
+  abrirModal(nota ? "Editar nota" : "Nova nota do journal", `<div class="campos">
+    <label class="campo"><span>Pasta</span><input name="pasta" list="pastas-journal" value="${esc(n.pasta)}" required>
+      <datalist id="pastas-journal">${pastas.map(p => `<option value="${esc(p)}">`).join("")}</datalist></label>
+    <label class="campo"><span>Título *</span><input name="titulo" required value="${esc(n.titulo)}"></label>
+    <label class="campo largo"><span>Conteúdo</span><textarea name="conteudo" rows="7">${esc(n.conteudo || "")}</textarea></label></div>`,
+    async dados => {
+      jogo.journal = jogo.journal || [];
+      if (nota) Object.assign(nota, dados, { em: new Date().toISOString() });
+      else jogo.journal.unshift({ id: uid("nota"), ...dados, em: new Date().toISOString() });
+      jogo.atividadeEm = new Date().toISOString(); salvarMeta(); renderConteudo();
+      status(`Nota “${dados.titulo}” salva em ${dados.pasta}.`);
+    }, nota ? "Salvar nota" : "Criar nota");
+}
+function modalNovaPasta(jogo) {
+  abrirModal("Nova pasta do journal", `<div class="campos">
+    <label class="campo largo"><span>Nome da pasta *</span><input name="pasta" required placeholder="Ex.: Facções, Mapas, Segredos do mestre"></label></div>`,
+    async dados => {
+      jogo.pastasJournal = [...new Set([...(jogo.pastasJournal || []), dados.pasta.trim()])];
+      salvarMeta(); renderConteudo(); status(`Pasta “${dados.pasta.trim()}” criada no journal.`);
+    }, "Criar pasta");
+}
+
+// ---------- convite por link ----------
+function linkConvite(j) {
+  const url = new URL(location.href);
+  url.search = "";
+  if (DEMO) url.searchParams.set("demo", "1");
+  url.searchParams.set("convite", j.id);
+  url.searchParams.set("jogo", j.nome);
+  return url.href;
+}
+async function copiarTexto(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch (e) { /* tenta o caminho antigo */ }
+  try {
+    const ta = document.createElement("textarea"); ta.value = texto; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok;
+  } catch (e) { return false; }
+}
+function modalLinkConvite(jogo) {
+  const link = linkConvite(jogo);
+  abrirModal(`Link de convite — ${jogo.nome}`, `<div class="campos">
+    <label class="campo largo"><span>Link para enviar aos jogadores</span>
+    <input id="link-convite" readonly value="${esc(link)}" onclick="this.select()"></label></div>
+    <p class="muted">Quem abrir entra, aceita o convite e cria/duplica a própria ficha neste jogo.
+    ${DEMO ? "Demo: o convite fica só neste navegador." : "Para a pessoa enxergar os dados compartilhados, o acesso ao Drive continua sendo liberado pelo convite por e-mail."}</p>`,
+    async () => { const ok = await copiarTexto(link); status(ok ? "Link de convite copiado." : "Copie o link manualmente: " + link); },
+    "Copiar link");
+}
+function processarConviteLink() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("convite"); if (!id) return;
+  if (jogoPorId(id)) { status("Esse é o link de convite do seu próprio jogo — envie para os jogadores."); return; }
+  if (estado.convites.some(c => c.jogoIdConvite === id) || estado.compartilhados.some(j => j.id === id)) return;
+  estado.convites.unshift({ id: uid("convite"), jogoIdConvite: id, jogoNome: params.get("jogo") || "Jogo convidado",
+    sistema: "", de: "Link de convite", papel: "Jogador" });
+  salvarMeta(); vista = "geral";
+  status(`Convite recebido para “${params.get("jogo") || "um jogo"}”. Aceite na visão geral para entrar.`);
+}
+
+// ---------- macros rápidas da ficha ----------
+const modNum = v => Math.floor(((parseInt(v) || 10) - 10) / 2);
+const fmtMod = n => (n >= 0 ? "+" + n : String(n));
+function bonusProficiencia(f) {
+  const d = f.dados || {};
+  return parseInt(d.bonus_proficiencia) || (2 + Math.floor(((f.nivel || 1) - 1) / 4));
+}
+function macrosDaFicha(f) {
+  try { const m = JSON.parse((f.dados || {}).macros || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; }
+}
+function secaoMacros(f) {
+  const d = f.dados || {};
+  const prof = bonusProficiencia(f);
+  const iniciativa = parseInt(d.iniciativa);
+  const ini = isNaN(iniciativa) ? modNum(d.atributo_destreza) : iniciativa;
+  const bonusTexto = String(d.ataques || "").match(/\+(\d+)/);
+  const bonusAtaque = parseInt(d.ataque_bonus) || (bonusTexto ? parseInt(bonusTexto[1])
+    : prof + Math.max(modNum(d.atributo_forca), modNum(d.atributo_destreza)));
+  const dano = String(d.ataques || "").match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)/i);
+  const pericias = PERICIAS.filter(p => d["pericia_" + p] === "sim");
+  const botao = (rotulo, formula) => `<button type="button" class="btn btn-mini macro-btn" data-macro-rolar="${esc(formula)}"
+    data-macro-rotulo="${esc(f.nome + " · " + rotulo)}" data-jogo-rolagem="${esc(f.jogoId)}">${esc(rotulo)} <span class="muted">${esc(formula)}</span></button>`;
+  return `<section class="mesa-painel" aria-label="Macros rápidas">
+    <div class="hub-topo"><h2 class="hub-h2">⚡ Macros rápidas</h2>
+      <button type="button" class="btn btn-mini" data-nova-macro>+ Nova macro</button></div>
+    <div class="macros">
+      ${botao("Iniciativa", `1d20${fmtMod(ini)}`)}
+      ${botao("Ataque", `1d20${fmtMod(bonusAtaque)}`)}
+      ${dano ? botao("Dano", dano[1].replace(/\s/g, "")) : ""}
+      ${pericias.map(p => botao(p, `1d20${fmtMod(modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) + prof)}`)).join("")}
+      ${macrosDaFicha(f).map((m, i) => `<span class="macro-custom">${botao(m.nome, m.formula)}
+        <button type="button" class="btn btn-mini perigo" data-excluir-macro="${i}" aria-label="Excluir macro ${esc(m.nome)}">✕</button></span>`).join("")}
+    </div>
+    ${pericias.length ? "" : `<p class="muted">Marque perícias proficientes na aba Habilidades e elas viram macros aqui.</p>`}
+  </section>`;
+}
+async function persistirMacros(f) {
+  const { linhas, aba } = await lerLinhas(f.id, "ficha");
+  await gravarLinhas(f.id, "ficha", mesclarLinhas(linhas, { macros: f.dados.macros || "[]" }), aba);
+}
+function modalMacro(f) {
+  abrirModal("Nova macro", `<div class="campos">
+    <label class="campo"><span>Nome *</span><input name="nome" required placeholder="Ex.: Bola de fogo"></label>
+    <label class="campo"><span>Fórmula *</span><input name="formula" required placeholder="8d6, 1d20+7, 2d6+3"></label></div>
+    <p class="muted">Um clique na macro rola os dados e registra no histórico da mesa.</p>`,
+    async dados => {
+      const p = parseFormula(dados.formula);
+      if (!p) throw new Error("Fórmula inválida. Use algo como 1d20+5 ou 8d6.");
+      const macros = [...macrosDaFicha(f), { nome: dados.nome.trim(), formula: p.texto }];
+      f.dados.macros = JSON.stringify(macros);
+      await persistirMacros(f); renderConteudo(); status(`Macro “${dados.nome.trim()}” criada.`);
+    }, "Criar macro");
+}
+function coletarFormFicha() {
+  const form = $("form-ficha"); if (!form || !fichaAberta) return;
+  new FormData(form).forEach((v, k) => fichaAberta.dados[k] = v);
+  form.querySelectorAll('input[type="checkbox"][name^="pericia_"]').forEach(c => fichaAberta.dados[c.name] = c.checked ? "sim" : "");
+}
+
 // ---------- telas ----------
 function telaGeral() {
   const jogos = aplicarFiltros(jogosAtivos()).slice(0, 4);
@@ -319,11 +539,15 @@ function telaJogo(j) {
     <p class="meta">${esc(j.sistema || "")}${j.edicao ? " · " + esc(j.edicao) : ""} · ${esc(j.visibilidade || "privado")} · última atividade ${fmtData(j.atividadeEm)}</p></div>
     <div class="hub-acoes"><button type="button" class="btn-primario" data-novo-personagem="${esc(j.id)}">+ Adicionar personagem</button>
     <button type="button" class="btn" data-convidar="${esc(j.id)}">Convidar jogador</button>
+    <button type="button" class="btn" data-link-convite="${esc(j.id)}">🔗 Link de convite</button>
     <button type="button" class="btn" data-editar-jogo="${esc(j.id)}">Editar jogo</button></div></header>
+  ${secaoTokens(j, fichas)}
   <section><div class="hub-topo"><h2 class="hub-h2">Personagens (${fichas.length})</h2>
     <button type="button" class="btn" id="alternar-lista">${modoLista ? "Ver em grade" : "Ver em lista"}</button></div>
     ${fichas.length ? `<div class="${modoLista ? "lista-fichas" : "grade"}">${fichas.map(f => cardFicha(f)).join("")}</div>`
       : vazio("Pasta vazia", "Adicione o primeiro personagem deste jogo.", `<button type="button" class="btn-primario" data-novo-personagem="${esc(j.id)}">+ Adicionar personagem</button>`)}</section>
+  ${secaoJournal(j)}
+  ${painelRolador(j.id)}
   <section><h2 class="hub-h2">Participantes</h2><div class="lista-convites">
     ${participantes.map(p => `<div class="convite"><div><b>${esc(p.nome || p.email)}</b><p class="muted">${esc(p.email || "")}</p></div>
       <span class="selo ${p.papel === "Jogador" ? "selo-azul" : ""}">${esc(p.papel)}</span></div>`).join("")}</div>
@@ -391,9 +615,11 @@ function telaFicha(f) {
     <button type="button" class="btn" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
     <button type="button" class="btn" data-exportar-ficha="${esc(f.id)}">Exportar JSON</button>
     <button type="button" class="btn" data-arquivar-ficha="${esc(f.id)}">Arquivar</button></div></header>
+  ${secaoMacros(f)}
   <nav class="abas" role="tablist">${ABAS.map(([id, rotulo]) =>
     `<button type="button" role="tab" data-aba="${id}" class="${abaFicha === id ? "ativa" : ""}">${rotulo}</button>`).join("")}</nav>
   <form id="form-ficha" class="painel-aba">${paineis[abaFicha]}</form>
+  ${painelRolador(f.jogoId)}
   <p class="muted">Salvar grava na planilha desta ficha ${DEMO ? "(demo: só neste navegador)" : "na sua conta Google"}.</p>`;
 }
 
@@ -472,7 +698,7 @@ async function criarJogoRegistro(dados, silencioso) {
     ["sistema_rpg", dados.sistema || "D&D 5.5"],["descricao", dados.descricao || ""],["criado_em", new Date().toISOString()]]);
   const jogo = { id: item.id, nome: dados.nome, sistema: dados.sistema || "D&D 5.5", edicao: dados.edicao || "",
     descricao: dados.descricao || "", capa: dados.capa || "", visibilidade: dados.visibilidade || "privado",
-    arquivado: false, participantes: [{ nome: "Você", email: "", papel: "Proprietário" }], atividadeEm: new Date().toISOString() };
+    arquivado: false, participantes: [{ nome: "Você", email: "", papel: "Proprietário" }], atividadeEm: new Date().toISOString(), journal: [], pastasJournal: [] };
   estado.jogos.unshift(jogo); salvarMeta();
   if (!silencioso) status(`Jogo “${dados.nome}” criado — a pasta está pronta para personagens.`);
   return jogo;
@@ -532,6 +758,8 @@ function modalConvidar(jogo) {
   abrirModal(`Convidar para ${jogo.nome}`, `<div class="campos">
     <label class="campo largo"><span>E-mail do jogador *</span><input name="email" type="email" required placeholder="jogador@email.com"></label>
     <label class="campo"><span>Função</span><select name="papel"><option>Jogador</option><option>Mestre</option></select></label></div>
+    <label class="campo largo"><span>Ou envie o link de convite</span>
+      <input readonly value="${esc(linkConvite(jogo))}" onclick="this.select()"></label>
     <p class="muted">${DEMO ? "Demo: o convite fica registrado só neste navegador."
       : "O convite compartilha a planilha do jogo no Google Drive dessa pessoa (Mestre edita, Jogador lê). Ela entra com a conta dela e cria/duplica a própria ficha — a ficha original continua do dono."}</p>`,
     async dados => {
@@ -641,6 +869,41 @@ async function excluirRegistro(tipo, id) {
 document.addEventListener("click", async e => {
   const alvo = sel => e.target.closest(sel);
   let el;
+  if (el = alvo("[data-rolar-dado]")) {
+    rolagemQtd = Math.min(100, Math.max(1, parseInt(($("rolag-qtd") || {}).value) || 1));
+    rolagemMod = parseInt(($("rolag-mod") || {}).value) || 0;
+    coletarFormFicha();
+    rolarFormula(`${rolagemQtd}d${el.dataset.rolarDado}${rolagemMod ? fmtMod(rolagemMod) : ""}`,
+      `d${el.dataset.rolarDado}`, el.dataset.jogoRolagem);
+    return renderConteudo(); }
+  if (el = alvo("[data-rolar-formula]")) {
+    coletarFormFicha();
+    if (rolarFormula(($("rolag-formula") || {}).value, "Rolagem livre", el.dataset.jogoRolagem)) renderConteudo();
+    return; }
+  if (el = alvo("[data-macro-rolar]")) {
+    coletarFormFicha();
+    rolarFormula(el.dataset.macroRolar, el.dataset.macroRotulo, el.dataset.jogoRolagem);
+    return renderConteudo(); }
+  if (alvo("[data-limpar-rolagens]")) { historicoStore.set([]); status("Histórico de rolagens limpo."); return renderConteudo(); }
+  if (alvo("[data-nova-macro]")) { coletarFormFicha(); return modalMacro(fichaAberta); }
+  if (el = alvo("[data-excluir-macro]")) {
+    coletarFormFicha();
+    const macros = macrosDaFicha(fichaAberta); const fora = macros.splice(parseInt(el.dataset.excluirMacro), 1)[0];
+    fichaAberta.dados.macros = JSON.stringify(macros);
+    try { await persistirMacros(fichaAberta); status(`Macro “${fora ? fora.nome : ""}” excluída.`); }
+    catch (err) { status("Não consegui excluir a macro: " + err.message); }
+    return renderConteudo(); }
+  if (el = alvo("[data-link-convite]")) return modalLinkConvite(jogoPorId(el.dataset.linkConvite));
+  if (el = alvo("[data-nova-pasta]")) return modalNovaPasta(jogoPorId(el.dataset.novaPasta));
+  if (el = alvo("[data-nova-nota]")) { const [jogoId, pasta] = el.dataset.novaNota.split("|");
+    return modalNota(jogoPorId(jogoId), null, pasta); }
+  if (el = alvo("[data-abrir-nota]")) { const [jogoId, notaId] = el.dataset.abrirNota.split("|");
+    const jogo = jogoPorId(jogoId); return modalNota(jogo, (jogo.journal || []).find(n => n.id === notaId)); }
+  if (el = alvo("[data-excluir-nota]")) { const [jogoId, notaId] = el.dataset.excluirNota.split("|");
+    const jogo = jogoPorId(jogoId); const nota = (jogo.journal || []).find(n => n.id === notaId);
+    if (!confirm(`Excluir a nota “${nota ? nota.titulo : ""}” do journal?`)) return;
+    jogo.journal = jogo.journal.filter(n => n.id !== notaId); salvarMeta();
+    status("Nota excluída do journal."); return renderConteudo(); }
   if (el = alvo("[data-vista]")) { vista = el.dataset.vista; jogoAberto = null; fichaAberta = null;
     filtros.busca = ""; filtros.sistema = ""; filtros.jogo = "";
     document.body.classList.remove("sidebar-aberta"); renderConteudo(); return; }
@@ -674,15 +937,13 @@ document.addEventListener("click", async e => {
     catch (err) { status("Não consegui excluir: " + err.message); } finally { pararLoading(); } return; }
   if (el = alvo("[data-aceitar-convite]")) { const c = estado.convites.find(x => x.id === el.dataset.aceitarConvite);
     estado.convites = estado.convites.filter(x => x.id !== c.id);
-    estado.compartilhados.unshift({ id: uid("compartilhado"), nome: c.jogoNome, sistema: c.sistema, edicao: "",
+        estado.compartilhados.unshift({ id: c.jogoIdConvite || uid("compartilhado"), nome: c.jogoNome, sistema: c.sistema, edicao: "",
       descricao: "", capa: "", visibilidade: "compartilhado", papel: c.papel || "Jogador", participantes: 2, atividadeEm: new Date().toISOString() });
     salvarMeta(); status(`Você entrou em “${c.jogoNome}”. Crie ou duplique sua ficha para esse jogo.`); return renderConteudo(); }
   if (el = alvo("[data-recusar-convite]")) { estado.convites = estado.convites.filter(x => x.id !== el.dataset.recusarConvite);
     salvarMeta(); status("Convite recusado."); return renderConteudo(); }
   if (el = alvo("[data-aba]")) { // preserva o que foi digitado na aba atual
-    const form = $("form-ficha"); if (form && fichaAberta) {
-      new FormData(form).forEach((v, k) => fichaAberta.dados[k] = v);
-      form.querySelectorAll('input[type="checkbox"][name^="pericia_"]').forEach(c => fichaAberta.dados[c.name] = c.checked ? "sim" : ""); }
+    coletarFormFicha();
     abaFicha = el.dataset.aba; return renderConteudo(); }
   if (alvo("[data-voltar-jogos]")) { jogoAberto = null; vista = "jogos"; return renderConteudo(); }
   if (el = alvo("[data-selecionar-ficha]")) return;
@@ -710,7 +971,7 @@ async function mostrarApp() {
   $("app").classList.remove("hidden");
   window.scrollTo({ top: 0 });
   loading("Rolando os dados…");
-  try { await carregarEstado(); renderConteudo(); }
+  try { await carregarEstado(); processarConviteLink(); renderConteudo(); }
   catch (e) { status("Não consegui carregar sua biblioteca: " + e.message); }
   finally { pararLoading(); }
 }

@@ -219,6 +219,42 @@ body.sidebar-recolhida .hub-nav button,body.sidebar-recolhida .hub-rodape button
 #toast.mostrar{opacity:1;transform:translate(-50%,0)}
 #status{display:block;margin-top:26px;color:var(--hub-sec);font-size:13px}
 .ic{width:20px;height:20px}
+
+/* mesa virtual: tokens, journal, rolador, macros */
+.btn-mini{padding:7px 12px;font-size:13px}
+.tokens{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+.token{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:16px;padding:16px 14px 12px;min-width:128px;cursor:pointer;color:var(--hub-texto);font:inherit;box-shadow:none;transition:transform .18s,border-color .18s,box-shadow .18s}
+.token:hover{transform:translateY(-4px);border-color:var(--hub-ouro);box-shadow:0 14px 30px rgba(0,0,0,.45);filter:none}
+.token-circulo{width:76px;height:76px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:linear-gradient(150deg,#2a2f3a,#1a1e26);border:3px solid var(--hub-ouro);color:var(--hub-ouro);font-family:Cinzel,serif;font-size:32px;font-weight:700;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.token-circulo img{width:100%;height:100%;object-fit:cover}
+.pv-barra{display:block;width:100%;height:7px;border-radius:99px;background:var(--hub-bg2);border:1px solid var(--hub-borda);overflow:hidden}
+.pv-barra span{display:block;height:100%;background:var(--hub-verde);border-radius:99px;transition:width .3s}
+.mesa-painel{background:var(--hub-bg2);border:1px solid var(--hub-borda);border-radius:16px;padding:6px 20px 20px;margin:22px 0}
+.mesa-painel .hub-h2{margin-top:18px}
+.rolador-linha{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}
+.rolador-linha label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--hub-sec);font-weight:700}
+.rolador-linha label input{width:74px}
+.rolador-linha #rolag-formula{flex:1;min-width:180px}
+.dado-btn{font-family:Cinzel,serif;font-weight:700;padding:11px 14px}
+.dado-btn:hover{background:var(--hub-ouro);color:#171310}
+.historico-rolagens{display:grid;gap:6px;margin:12px 0 0}
+.historico-rolagens li{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:10px;padding:9px 14px;font-weight:500}
+.historico-rolagens li:hover{transform:none}
+.rolagem-total{font-size:20px;color:var(--hub-ouro)}
+.historico-rolagens li.critico-acerto{border-color:var(--hub-verde)} .historico-rolagens li.critico-acerto .rolagem-total{color:var(--hub-verde)}
+.historico-rolagens li.critico-falha{border-color:var(--hub-vermelho)} .historico-rolagens li.critico-falha .rolagem-total{color:var(--hub-vermelho)}
+.macros{display:flex;gap:8px;flex-wrap:wrap}
+.macro-btn .muted{color:var(--hub-ouro);font-weight:700}
+.macro-custom{display:inline-flex;gap:2px;align-items:center}
+.journal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:start}
+.journal-pasta{background:var(--hub-bg2);border:1px solid var(--hub-borda);border-radius:14px;padding:14px 16px}
+.journal-pasta summary{cursor:pointer;font-weight:700;font-size:15px;padding:2px 0 8px}
+.journal-notas{display:grid;gap:6px;margin:4px 0 10px}
+.journal-notas li{display:flex;gap:6px;align-items:stretch;padding:0;background:none;border:0}
+.journal-notas li:hover{transform:none;background:none}
+.journal-nota{flex:1;text-align:left;background:var(--hub-card);border:1px solid var(--hub-borda);color:var(--hub-texto);border-radius:10px;padding:10px 12px;cursor:pointer;font:inherit;box-shadow:none;display:flex;flex-direction:column;gap:2px}
+.journal-nota:hover{border-color:var(--hub-ouro);transform:none;filter:none;box-shadow:none}
+.journal-vazia{margin:4px 0 10px}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -314,4 +350,4 @@ body.sidebar-recolhida .hub-nav button,body.sidebar-recolhida .hub-rodape button
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20261229-hub"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
+<script src="app.js?v=20261229-mesa"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
