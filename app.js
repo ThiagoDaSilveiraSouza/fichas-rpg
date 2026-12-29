@@ -102,7 +102,7 @@ async function render() {
   fichasAtuais = fichas;
   for (const id of [...fichasSelecionadas]) if (!fichas.some(f => f.id === id)) fichasSelecionadas.delete(id);
   $("fichas").innerHTML = fichas.map(f => `<li class="ficha-item${fichasSelecionadas.has(f.id) ? " selecionada" : ""}"><label class="selecionar" title="Selecionar ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}" aria-label="Selecionar ficha de ${esc(f.nome)}"${fichasSelecionadas.has(f.id) ? " checked" : ""}></label><button type="button" data-ficha="${esc(f.id)}" title="Abrir ficha">📜 ${esc(f.nome)} <span class="abrir">abrir ›</span></button><button type="button" data-excluir-ficha="${esc(f.id)}" title="Excluir ficha" aria-label="Excluir ficha de ${esc(f.nome)}">🗑</button></li>`).join("") || "<li class=muted>Nenhuma ainda.</li>";
-  $("jogos").innerHTML = jogos.map(j => `<li>🎲 ${esc(j.nome)}</li>`).join("") || "<li class=muted>Nenhum ainda.</li>";
+  $("jogos").innerHTML = jogos.map(j => `<li class="pasta" data-jogo="${esc(j.id)}" data-nome="${esc(j.nome)}" tabindex="0"><b>🎲 ${esc(j.nome)}</b><span>abrir pasta ›</span></li>`).join("") || "<li class=muted>Nenhum ainda. Crie um jogo e ele vira uma pasta.</li>";
   atualizarSelecao();
   await carregarCatalogo(fichas);
 }
@@ -338,3 +338,7 @@ else if (!window.FICHAS_CONFIG.GOOGLE_CLIENT_ID) {
   $("entrar").onclick = () => { $("entrar").disabled = true; loading("Abrindo o login do Google…"); tokenClient.requestAccessToken(); };
 }
 preencherClasses(CLASSES_FALLBACK);
+
+$("jogos").addEventListener("click",e=>{const p=e.target.closest("[data-jogo]");if(!p)return;
+ $("pasta-jogo").classList.remove("hidden");$("pasta-jogo-nome").textContent="📁 "+p.dataset.nome;});
+const cfj=$("criar-ficha-jogo"); if(cfj) cfj.onclick=()=>{$("nome").focus();$("status").textContent="Dê nome à ficha; vínculo com o jogo entra no bloco de convites.";};

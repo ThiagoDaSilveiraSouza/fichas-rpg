@@ -107,6 +107,10 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
 /* 32-52% dado 3 rola para a frente; 52-70% volta rolando; ciclo recomeça */
 @keyframes dado3{0%,31%{transform:translate(0,0) rotate(0)}34%{transform:translate(6px,-4px) rotate(28deg)}48%{transform:translate(58px,-9px) rotate(230deg)}52%{transform:translate(62px,0) rotate(270deg)}56%{transform:translate(58px,0) rotate(255deg)}70%{transform:translate(0,0) rotate(0)}100%{transform:translate(0,0) rotate(0)}}
 @media(prefers-reduced-motion:reduce){.dadinhos span{animation:none}}
+.pastas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;list-style:none;padding:0}
+.pasta{position:relative;background:linear-gradient(160deg,#fff8e8,#f3e2bd);border:1px solid #d8bd83;border-radius:4px 14px 14px 14px;padding:26px 14px 14px;min-height:96px;cursor:pointer;transition:.25s}
+.pasta:before{content:'';position:absolute;top:-12px;left:0;width:46%;height:14px;background:#e8cf9a;border:1px solid #d8bd83;border-bottom:0;border-radius:8px 14px 0 0}
+.pasta:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0003}.pasta b{display:block}.pasta span{font-size:.85em;opacity:.75}
 </style></head><body>
 <header class="topo"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -175,7 +179,7 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
    <ul id="fichas"></ul>
    <input id="nome" placeholder="Nome do personagem"><label class="muted" for="classe">Classe inicial (D&amp;D 5.5)</label><select id="classe" aria-label="Classe inicial"></select>
    <button id="criar">+ Criar ficha</button></section>
-  <section class="card"><h2>🎲 Meus jogos</h2><p class="muted">Você cria a campanha, vira mestre e convida os jogadores.</p><ul id="jogos"></ul>
+  <section class="card"><h2>🎲 Meus jogos</h2><p class="muted">Você cria a campanha, vira mestre e convida os jogadores.</p><ul id="jogos" class="pastas"></ul><section id="pasta-jogo" class="hidden"><h3 id="pasta-jogo-nome"></h3><p class="muted">Dentro da pasta ficam fichas e jogadores deste jogo. Convite: o jogador abre o link, escolhe uma ficha dele e ela é compartilhada com o mestre e vinculada aqui.</p><button type="button" id="criar-ficha-jogo">+ Criar ficha neste jogo</button></section>
    <input id="jogo-nome" placeholder="Nome da campanha">
    <button id="criar-jogo">+ Criar jogo</button>
    <p class="muted">Convidar/remover e compartilhar ficha com o mestre: próximo bloco.</p></section>
