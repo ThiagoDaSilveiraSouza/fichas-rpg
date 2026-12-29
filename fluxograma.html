@@ -130,7 +130,7 @@ body.barra-fechada .artefato .mini.decisao{height:18px}
 <div class="artefato" data-tipo="decisao" title="Círculo / decisão — arraste ou clique"><span class="mini decisao"></span><span class="txt"><b>Círculo / decisão</b><small>Pergunta que ramifica o caminho, ex.: já tem conta? sim / não.</small></span></div>
 <div class="artefato" data-tipo="losango" title="Losango / condição — arraste ou clique"><span class="mini losango"></span><span class="txt"><b>Losango / condição</b><small>Regra que precisa ser verdade para seguir, ex.: ficha compartilhada com o mestre.</small></span></div>
 <div class="artefato" data-tipo="iniciofim" title="Início / fim — arraste ou clique"><span class="mini iniciofim"></span><span class="txt"><b>Início / fim</b><small>Onde o fluxo começa ou termina, ex.: entra no site, jogando com o grupo.</small></span></div></div></div></section>
-<section class="grupo" data-grupo="atalhos"><button class="grupo-cab" title="Atalhos rápidos"><span>⌨️</span><span class="rotulo">Atalhos rápidos</span><span class="chev">▾</span></button><div class="grupo-corpo"><div class="dica">Arraste artefato da paleta · <b>Ctrl+arrastar</b> move o quadro inteiro · <b>Shift+arrastar</b> caixa de seleção · <b>rodinha</b> zoom · <b>Ctrl+Z</b> desfazer · <b>Ctrl+A</b> selecionar tudo · <b>Delete</b> apagar · <b>Esc</b> limpar seleção · duplo clique altera artefato · clique numa linha remove · barra lateral abre/fecha no botão « » e os grupos abrem/fecham clicando no título; fechada, os ícones continuam utilizáveis.</div></div></section>
+<section class="grupo" data-grupo="atalhos"><button class="grupo-cab" title="Atalhos rápidos"><span>⌨️</span><span class="rotulo">Atalhos rápidos</span><span class="chev">▾</span></button><div class="grupo-corpo"><div class="dica">Arraste artefato da paleta · <b>Ctrl+arrastar</b> move o quadro inteiro · <b>Shift+arrastar</b> caixa de seleção · <b>rodinha</b> zoom · <b>Ctrl+Z</b> desfazer · <b>Ctrl+C</b> copiar · <b>Ctrl+V</b> colar · <b>Ctrl+A</b> selecionar tudo · <b>Delete</b> apagar · <b>Esc</b> limpar seleção · duplo clique altera artefato · clique numa linha remove · barra lateral abre/fecha no botão « » e os grupos abrem/fecham clicando no título; fechada, os ícones continuam utilizáveis.</div></div></section>
 <div id="status"></div></aside>
 <div id="quadro"><div id="selecao"></div><div id="palco"><svg id="setas"><defs><marker id="ponta" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#6f1f11"/></marker></defs></svg><div id="caixas"></div></div></div><div id="minimapa" title="Minimapa: clique para ir ao ponto"><svg id="miniSvg" viewBox="0 0 8000 4800" preserveAspectRatio="none"></svg></div></div>
 <div id="modalAjuda" role="dialog" aria-modal="true" aria-labelledby="tituloAjuda"><div class="cartao">
@@ -151,7 +151,7 @@ body.barra-fechada .artefato .mini.decisao{height:18px}
 <h3>Tela e atalhos</h3><ul>
 <li><b>Ctrl+arrastar</b> (ou arrastar fora das caixas) move o quadro; rodinha do mouse dá zoom.</li>
 <li>Minimapa no canto inferior direito: clique ou arraste para ir ao ponto.</li>
-<li><b>Ctrl+Z</b> desfazer · <b>Ctrl+Y</b> refazer · <b>Ctrl+A</b> selecionar tudo · <b>Delete</b> apagar · <b>Esc</b> limpar seleção.</li>
+<li><b>Ctrl+Z</b> desfazer · <b>Ctrl+Y</b> refazer · <b>Ctrl+C</b> copiar · <b>Ctrl+V</b> colar · <b>Ctrl+A</b> selecionar tudo · <b>Delete</b> apagar · <b>Esc</b> limpar seleção.</li>
 <li>Exportar JSON guarda uma cópia; Importar traz de volta. Se aparecer aviso de que não conseguiu salvar neste painel, exporte o JSON para não perder o desenho.</li><li>Barra lateral não cobre o quadro: abre/fecha no botão « », fechada vira ícones utilizáveis, e cada grupo (Ações, Artefatos, Atalhos) abre/fecha clicando no título. O estado fica salvo.</li></ul>
 </div></div>
 <script>
@@ -377,6 +377,16 @@ document.querySelectorAll('.artefato').forEach(a=>{
 });
 $('ligar').onclick=e=>{ligando=!ligando;origem=null;e.target.classList.toggle('ativo',ligando);
  status(ligando?'Clique no artefato de origem, depois no destino.':'');desenhar()};
+
+let areaTransferencia=null;
+function copiarSelecionados(){if(!selecionados.size)return status('Selecione um artefato primeiro.');
+ areaTransferencia={nos:estado.nos.filter(n=>selecionados.has(n.id)).map(n=>({...n})),
+  setas:estado.setas.filter(([a,b])=>selecionados.has(a)&&selecionados.has(b)).map(s=>[...s])};
+ status(areaTransferencia.nos.length+' copiado(s). Ctrl+V cola.')}
+function colar(){if(!areaTransferencia||!areaTransferencia.nos.length)return status('Nada copiado ainda.');
+ guardar();const mapa={};const novos=areaTransferencia.nos.map(n=>{const id='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);mapa[n.id]=id;return {...n,id,x:n.x+40,y:n.y+40}});
+ estado.nos.push(...novos);estado.setas.push(...areaTransferencia.setas.map(([a,b])=>[mapa[a],mapa[b]]));
+ selecionados=new Set(novos.map(n=>n.id));sel=novos[0].id;salvar();desenhar();status(novos.length+' colado(s).')}
 function apagarSelecionados(){if(!selecionados.size)return status('Selecione um artefato primeiro.');
  guardar();const q=selecionados.size;
  estado.nos=estado.nos.filter(n=>!selecionados.has(n.id));
@@ -441,6 +451,8 @@ document.addEventListener('keydown',e=>{
  if(editando)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?refazerFn():desfazer()}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();refazerFn()}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'){e.preventDefault();copiarSelecionados()}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'){e.preventDefault();colar()}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();
   selecionados=new Set(estado.nos.map(n=>n.id));salvarVista();desenhar();status(selecionados.size+' selecionado(s).')}
  else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();apagarSelecionados()}
