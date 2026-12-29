@@ -1,8 +1,8 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fichas RPG — suas fichas, na sua conta Google</title>
-<link rel="icon" href="icon-32.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#6f1f11">
-<meta name="description" content="Fichas de RPG D&D 5.5 na sua conta Google. Você é o dono dos dados: crie fichas sem jogo, entre em campanhas e compartilhe só com o mestre.">
+<title>RPG HUB — seus jogos e fichas, na sua conta Google</title>
+<link rel="icon" href="icon-32.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#111318">
+<meta name="description" content="Fichas de RPG D&D 5.5 na sua conta Google. Você é o dono dos dados: organize jogos como pastas, crie fichas dentro deles e compartilhe com o grupo.">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -111,8 +111,116 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
 .pasta{position:relative;background:linear-gradient(160deg,#fff8e8,#f3e2bd);border:1px solid #d8bd83;border-radius:4px 14px 14px 14px;padding:26px 14px 14px;min-height:96px;cursor:pointer;transition:.25s}
 .pasta:before{content:'';position:absolute;top:-12px;left:0;width:46%;height:14px;background:#e8cf9a;border:1px solid #d8bd83;border-bottom:0;border-radius:8px 14px 0 0}
 .pasta:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0003}.pasta b{display:block}.pasta span{font-size:.85em;opacity:.75}
+
+/* ===== RPG HUB (área logada, dark fantasy) ===== */
+:root{--hub-bg:#111318;--hub-bg2:#191C23;--hub-card:#20242D;--hub-borda:#303642;--hub-texto:#F0F0F0;--hub-sec:#A0A6B2;--hub-ouro:#C69A54;--hub-verde:#65B987;--hub-azul:#6A9DD8;--hub-vermelho:#D76B6B}
+#app{background:var(--hub-bg);color:var(--hub-texto);min-height:100vh}
+.hub-shell{display:flex;min-height:100vh}
+.hub-sidebar{position:sticky;top:0;height:100vh;width:248px;flex:none;background:var(--hub-bg2);border-right:1px solid var(--hub-borda);padding:20px 14px;display:flex;flex-direction:column;gap:6px;transition:width .2s ease}
+.hub-logo{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-family:Cinzel,serif;letter-spacing:.06em;color:var(--hub-ouro);font-weight:700}
+.hub-logo .ic{width:26px;height:26px}
+.hub-nav{display:flex;flex-direction:column;gap:4px}
+.hub-nav button,.hub-rodape button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;box-shadow:none;color:var(--hub-sec);padding:11px 12px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;transition:background .15s,color .15s,transform .15s}
+.hub-nav button:hover,.hub-rodape button:hover{background:var(--hub-card);color:var(--hub-texto);transform:none;filter:none;box-shadow:none}
+.hub-nav button.ativa{background:var(--hub-card);color:var(--hub-ouro);box-shadow:inset 3px 0 0 var(--hub-ouro)}
+.hub-nav .ic,.hub-rodape .ic{width:19px;height:19px;flex:none}
+.hub-rodape{margin-top:auto;border-top:1px solid var(--hub-borda);padding-top:12px;display:flex;flex-direction:column;gap:4px}
+body.sidebar-recolhida .hub-sidebar{width:72px}
+body.sidebar-recolhida .hub-sidebar .rotulo,body.sidebar-recolhida .hub-logo span{display:none}
+body.sidebar-recolhida .hub-nav button,body.sidebar-recolhida .hub-rodape button{justify-content:center}
+.hub-main{flex:1;min-width:0;padding:28px clamp(16px,4vw,44px) 64px;max-width:1280px;margin:0 auto;width:100%}
+.hub-barra-mobile{display:none;align-items:center;gap:12px;margin-bottom:18px}
+.hub-barra-mobile button{background:var(--hub-card);color:var(--hub-texto);border:1px solid var(--hub-borda);box-shadow:none;border-radius:10px;padding:9px 13px}
+@media(max-width:820px){.hub-sidebar{position:fixed;left:0;top:0;z-index:60;transform:translateX(-105%);transition:transform .22s ease;width:248px!important}
+ body.sidebar-aberta .hub-sidebar{transform:none;box-shadow:24px 0 60px rgba(0,0,0,.5)}
+ body.sidebar-recolhida .hub-sidebar .rotulo{display:inline}
+ .hub-barra-mobile{display:flex}}
+#app h1{font-family:Cinzel,serif;font-size:clamp(24px,3.6vw,34px);margin:0 0 6px;letter-spacing:.02em}
+.hub-h2{font-size:19px;margin:30px 0 14px;color:var(--hub-texto)}
+.hub-h3{font-size:15px;margin:22px 0 10px;color:var(--hub-ouro);text-transform:uppercase;letter-spacing:.08em}
+#app .muted{color:var(--hub-sec)}
+#app .meta{color:var(--hub-sec);font-size:13px;margin:6px 0}
+.hub-topo{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.hub-acoes{display:flex;gap:10px;flex-wrap:wrap}
+.btn,.btn-primario{border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;font:inherit;transition:transform .15s,filter .15s}
+.btn{background:var(--hub-card);color:var(--hub-texto);border:1px solid var(--hub-borda);box-shadow:none}
+.btn:hover{border-color:var(--hub-ouro);color:var(--hub-ouro);filter:none;box-shadow:none}
+.btn-primario{background:var(--hub-ouro);color:#171310;border:1px solid var(--hub-ouro);box-shadow:none}
+.btn-primario:hover{filter:brightness(1.08);box-shadow:none}
+.btn.perigo,.acoes-card button.perigo{color:var(--hub-vermelho)}
+.voltar{margin-bottom:16px}
+.indicadores{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:22px 0 6px}
+.indicador{background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:14px;padding:18px}
+.indicador b{display:block;font-size:28px;color:var(--hub-ouro)}
+.indicador span{color:var(--hub-sec);font-size:13px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.lista-fichas{display:grid;gap:10px}
+.lista-fichas .ficha-card{display:flex;align-items:center;gap:14px}
+.lista-fichas .retrato{width:52px;height:52px;flex:none}
+.hub-card{background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
+.hub-card:hover{transform:translateY(-3px);border-color:var(--hub-ouro);box-shadow:0 14px 32px rgba(0,0,0,.4)}
+.hub-card:focus-visible{outline:2px solid var(--hub-ouro);outline-offset:2px}
+.capa{width:100%;height:128px;object-fit:cover;display:block}
+.capa-vazia{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(150deg,#262b36,#171a21);color:var(--hub-ouro);font-family:Cinzel,serif;letter-spacing:.08em}
+.capa-vazia .ic{width:34px;height:34px}
+.retrato{width:100%;height:150px;object-fit:cover;display:block}
+.retrato-vazio{display:grid;place-items:center;background:linear-gradient(150deg,#2a2f3a,#1a1e26);color:var(--hub-ouro);font-family:Cinzel,serif;font-size:52px;font-weight:700}
+.ficha-cabecalho .retrato{width:104px;height:104px;border-radius:14px;flex:none}
+.jogo-cabecalho .capa{width:190px;height:120px;border-radius:14px;flex:none}
+.hub-card-corpo{padding:14px 16px 16px}
+.hub-card-corpo h3{margin:0 0 4px;font-size:16px}
+.selo{display:inline-block;background:var(--hub-bg2);border:1px solid var(--hub-borda);color:var(--hub-sec);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600}
+.selo-azul{color:var(--hub-azul);border-color:var(--hub-azul)}
+.acoes-card{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;opacity:0;transition:opacity .15s}
+.hub-card:hover .acoes-card,.hub-card:focus-within .acoes-card{opacity:1}
+@media(hover:none){.acoes-card{opacity:1}}
+.acoes-card button{background:var(--hub-bg2);color:var(--hub-sec);border:1px solid var(--hub-borda);box-shadow:none;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer}
+.acoes-card button:hover{color:var(--hub-ouro);border-color:var(--hub-ouro);transform:none;filter:none;box-shadow:none}
+.sel-ficha{display:flex;align-items:center;gap:6px;color:var(--hub-sec);font-size:13px;cursor:pointer}
+.sel-ficha input{width:auto;margin:0;accent-color:var(--hub-ouro)}
+.filtros{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.filtros input,.filtros select{width:auto;flex:1;min-width:160px;margin:0;background:var(--hub-card);color:var(--hub-texto);border:1px solid var(--hub-borda);border-radius:10px;padding:11px 13px}
+#app input,#app select,#app textarea{background:var(--hub-bg2);color:var(--hub-texto);border:1px solid var(--hub-borda);border-radius:10px;padding:11px 13px;width:100%;font:inherit}
+#app input:focus,#app select:focus,#app textarea:focus{outline:none;border-color:var(--hub-ouro);box-shadow:0 0 0 3px rgba(198,154,84,.25)}
+.vazio{text-align:center;border:1px dashed var(--hub-borda);border-radius:16px;padding:40px 22px;color:var(--hub-sec);background:var(--hub-bg2)}
+.vazio h3{color:var(--hub-texto);margin:10px 0 6px}
+.vazio-icone .ic{width:38px;height:38px;color:var(--hub-ouro)}
+.lista-convites{display:grid;gap:10px}
+.convite{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:12px;padding:14px 16px}
+.convite p{margin:2px 0 0}
+.jogo-cabecalho,.ficha-cabecalho{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-bottom:8px}
+.jogo-cabecalho>div:nth-child(2),.ficha-cabecalho>div:nth-child(2){flex:1;min-width:220px}
+.abas{display:flex;gap:6px;overflow-x:auto;padding:14px 0 0;border-bottom:1px solid var(--hub-borda)}
+.abas button{background:none;border:0;box-shadow:none;color:var(--hub-sec);padding:11px 16px;font:inherit;font-weight:700;cursor:pointer;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;white-space:nowrap}
+.abas button:hover{color:var(--hub-texto);transform:none;filter:none;box-shadow:none}
+.abas button.ativa{color:var(--hub-ouro);border-bottom-color:var(--hub-ouro)}
+.painel-aba{background:var(--hub-bg2);border:1px solid var(--hub-borda);border-top:0;border-radius:0 0 16px 16px;padding:22px}
+.campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.campo{display:flex;flex-direction:column;gap:6px}
+.campo span{font-size:13px;font-weight:600;color:var(--hub-sec)}
+.campo.largo{grid-column:1/-1}
+.atributos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.atributo{background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:14px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px}
+.atributo span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--hub-sec);font-weight:700}
+.atributo input{text-align:center;font-size:22px;font-weight:700}
+.atributo b{color:var(--hub-ouro);font-size:18px}
+.pericias{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:18px}
+.pericias label{display:flex;gap:8px;align-items:center;background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:10px;padding:9px 12px;cursor:pointer}
+.pericias input{width:auto;margin:0;accent-color:var(--hub-ouro)}
+#app .selecao-barra label{color:var(--hub-sec)}
+#app .selecao-barra button{background:var(--hub-vermelho);color:#171310;box-shadow:none;border-radius:9px}
+#app .selecao-barra button:disabled{background:var(--hub-card);color:var(--hub-sec)}
+#hub-modal .hub-modal-caixa{background:var(--hub-bg2);border:1px solid var(--hub-borda);color:var(--hub-texto);max-width:560px;text-align:left;max-height:88vh;overflow:auto}
+#hub-modal h2{color:var(--hub-ouro);font-family:Cinzel,serif;font-size:20px;margin:0 0 16px;text-transform:none;letter-spacing:.02em}
+#hub-modal input,#hub-modal select,#hub-modal textarea{background:var(--hub-card);color:var(--hub-texto);border:1px solid var(--hub-borda);border-radius:10px;padding:11px 13px;width:100%;font:inherit}
+#hub-modal .modal-fechar{background:var(--hub-card);color:var(--hub-texto);border-color:var(--hub-borda)}
+#hub-modal .muted{color:var(--hub-sec)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);z-index:90;background:var(--hub-card);color:var(--hub-texto);border:1px solid var(--hub-ouro);border-radius:12px;padding:12px 18px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;max-width:min(92vw,560px);text-align:center}
+#toast.mostrar{opacity:1;transform:translate(-50%,0)}
+#status{display:block;margin-top:26px;color:var(--hub-sec);font-size:13px}
+.ic{width:20px;height:20px}
 </style></head><body>
-<header class="topo"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
+<header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
 <div class="wrap">
 <section id="gate">
@@ -132,7 +240,7 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
   <h2>Por que usar</h2>
   <p class="lead">A ficha é sua, o jogo é o ponto de encontro. Nada fica preso num servidor de terceiros.</p>
   <div class="beneficios">
-   <article class="card beneficio"><div class="icone">📜</div><h3>Ficha nasce sem jogo</h3><p>Crie e edite seu personagem sozinho, quando quiser. Ao entrar numa campanha, compartilhe só aquela ficha com o mestre — e tire o acesso quando sair.</p></article>
+   <article class="card beneficio"><div class="icone">📜</div><h3>Jogo é a pasta</h3><p>Cada jogo funciona como um diretório: os personagens vivem dentro dele, organizados por campanha. Duplique a ficha para outro jogo quando quiser reaproveitar.</p></article>
    <article class="card beneficio"><div class="icone">🎲</div><h3>Mestre convida jogadores</h3><p>Quem cria o jogo vira mestre e convida o grupo por e-mail. A página libera o acesso certo para cada pessoa: mestre, jogador ou espectador.</p></article>
    <article class="card beneficio"><div class="icone">🔒</div><h3>Sem banco nosso</h3><p>Suas fichas vivem em planilhas e pastas na sua própria conta Google. Nós não guardamos os dados de ninguém — você é o dono, para sempre.</p></article>
   </div>
@@ -165,36 +273,35 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
   <button id="entrar">Entrar com Google</button>
   <p class="muted" id="gate-msg"></p>
   <p><a href="?demo=1">Testar sem conta (modo demo)</a></p>
-  <div class="selos"><span class="selo">📜 Ficha sem jogo</span><span class="selo">🔒 Sem banco nosso</span></div>
+  <div class="selos"><span class="selo">📁 Jogos como pastas</span><span class="selo">🔒 Sem banco nosso</span></div>
  </div>
 </div>
 
 <main id="app" class="hidden">
- <div class="hero"><h1>Minhas fichas e jogos</h1><p>Crie uma ficha para usar sozinho ou um jogo para reunir o grupo.</p></div>
- <div class="grid">
-  <section class="card"><h2>📜 Minhas fichas</h2><p class="muted">Cada ficha é sua. Compartilhe só com o mestre quando entrar num jogo.</p>
-   <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
-   <button type="button" id="excluir-selecionadas" disabled>🗑 Excluir selecionadas</button>
-   <span class="muted" id="selecao-contagem" aria-live="polite"></span></div>
-   <ul id="fichas"></ul>
-   <input id="nome" placeholder="Nome do personagem"><label class="muted" for="classe">Classe inicial (D&amp;D 5.5)</label><select id="classe" aria-label="Classe inicial"></select>
-   <button id="criar">+ Criar ficha</button></section>
-  <section class="card"><h2>🎲 Meus jogos</h2><p class="muted">Você cria a campanha, vira mestre e convida os jogadores.</p><ul id="jogos" class="pastas"></ul><section id="pasta-jogo" class="hidden"><h3 id="pasta-jogo-nome"></h3><p class="muted">Dentro da pasta ficam fichas e jogadores deste jogo. Convite: o jogador abre o link, escolhe uma ficha dele e ela é compartilhada com o mestre e vinculada aqui.</p><button type="button" id="criar-ficha-jogo">+ Criar ficha neste jogo</button></section>
-   <input id="jogo-nome" placeholder="Nome da campanha">
-   <button id="criar-jogo">+ Criar jogo</button>
-   <p class="muted">Convidar/remover e compartilhar ficha com o mestre: próximo bloco.</p></section>
+ <div class="hub-shell">
+  <aside class="hub-sidebar" aria-label="Navegação do RPG HUB">
+   <div class="hub-logo"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.4" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.4" fill="currentColor"/></svg><span>RPG HUB</span></div>
+   <nav class="hub-nav">
+    <button type="button" data-vista="geral"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="rotulo">Visão geral</span></button>
+    <button type="button" data-vista="jogos"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="rotulo">Meus jogos</span></button>
+    <button type="button" data-vista="compartilhados"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span class="rotulo">Compartilhados comigo</span></button>
+    <button type="button" data-vista="fichas"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/></svg><span class="rotulo">Minhas fichas</span></button>
+    <button type="button" data-vista="arquivados"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg><span class="rotulo">Arquivados</span></button>
+   </nav>
+   <div class="hub-rodape">
+    <button type="button" id="alternar-sidebar"><span class="rotulo">Recolher menu</span></button>
+    <button type="button" id="sair"><span class="rotulo">Sair</span></button>
+   </div>
+  </aside>
+  <div class="hub-main">
+   <div class="hub-barra-mobile"><button type="button" id="abrir-sidebar" aria-label="Abrir menu">☰</button><b>RPG HUB</b></div>
+   <div id="hub-conteudo"></div>
+   <span id="status" aria-live="polite"></span>
+  </div>
  </div>
- <section id="detalhe" class="card hidden" style="margin-top:18px">
-  <h2>📜 Ficha</h2>
-  <label class="muted" for="detalhe-nome">Nome do personagem</label><input id="detalhe-nome">
-  <label class="muted" for="detalhe-classe">Classe</label><select id="detalhe-classe"></select>
-  <label class="muted" for="detalhe-nivel">Nível</label><input id="detalhe-nivel" type="number" min="1" max="20">
-  <div class="rodape"><button id="salvar-ficha">Salvar</button><button class="ghost" id="fechar-ficha">Fechar</button>
-  <button class="ghost" id="excluir-ficha" style="color:#9c2b1b;border-color:#e5b4a8">🗑 Excluir ficha</button></div>
- </section>
- <section class="card rodape"><button class="ghost" id="sair">Sair</button> <span class="muted" id="status"></span></section>
 </main>
 </div>
+<div id="hub-modal" class="modal-fundo hidden"></div><div id="toast" role="status" aria-live="polite"></div>
 <div id="loading" class="hidden" role="status" aria-live="polite"><div class="loading-box"><div class="dadinhos" aria-hidden="true"><span class="dado-1">🎲</span><span class="dado-2">🎲</span><span class="dado-3">🎲</span></div><div id="loading-texto">Carregando…</div></div></div>
 <script>
 // só abre/fecha o modal de login; a lógica do app continua em app.js
@@ -207,4 +314,4 @@ li.ficha-item.selecionada{border-color:#0b6b4f;background:#eef6f1}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20261227-2"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
+<script src="app.js?v=20261229-hub"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
