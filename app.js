@@ -25,7 +25,24 @@ const PERICIAS = ["Acrobacia","Adestrar Animais","Arcanismo","Atletismo","Atuaç
 let token = null, tokenClient = null, criando = false, renovacaoTimer = null;
 let estado = { jogos: [], fichas: [], convites: [], compartilhados: [] };
 let vista = "geral", jogoAberto = null, fichaAberta = null, abaFicha = "ficha", modoLista = false;
-const filtros = { busca: "", sistema: "", ordem: "atividade", jogo: "" };
+const filtros = { busca: "", sistema: "", ordem: "recentes", jogo: "" };
+// preferencias do explorador (ordenacao + icones/lista) salvas no navegador
+function normalizarOrdem(o) {
+  return { atividade: "recentes", nome: "nome-az" }[o] ||
+    (["recentes","antigos","nome-az","nome-za","sistema","nivel"].includes(o) ? o : "recentes");
+}
+function salvarPrefsExplorador() {
+  try { localStorage.setItem("rpg-hub-prefs-explorador",
+    JSON.stringify({ ordem: filtros.ordem, visao: modoLista ? "lista" : "icones" })); } catch (e) {}
+}
+try {
+  const prefs = JSON.parse(localStorage.getItem("rpg-hub-prefs-explorador") || "{}");
+  filtros.ordem = normalizarOrdem(prefs.ordem);
+  modoLista = prefs.visao === "lista";
+} catch (e) {}
+let focoExplorador = null; // {tipo,id} item focado pelas setas (padrao Windows)
+let areaTransferencia = null; // {modo:"copiar"|"recortar", jogos:[ids], fichas:[ids]}
+const pilhaDesfazer = []; // Ctrl+Z: {descricao, desfazer|null} (null = nao desfaz)
 const fichasSelecionadas = new Set();
 const jogosSelecionados = new Set(); // selecao separada por tipo (jogos x fichas)
 let rolagemQtd = 1, rolagemMod = 0;
@@ -266,24 +283,27 @@ function menuExplorador(nome, tipo, id) {
 function cardJogo(j, compartilhado, comSelecao) {
   const qtd = compartilhado ? (j.participantes || 1) : fichasDoJogo(j.id).length;
   const sis = sistemaPorId(sistemaIdDe(j.sistemaId || j.sistema));
-  return `<article class="exp-item exp-pasta${jogosSelecionados.has(j.id) ? " exp-selecionado" : ""}" data-abrir-jogo="${esc(j.id)}" data-ctx-tipo="${compartilhado ? "compartilhado" : "jogo"}" data-ctx-id="${esc(j.id)}"${compartilhado ? "" : ` data-soltar-jogo="${esc(j.id)}"`} tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)} — botão direito para opções${compartilhado ? "" : ", solte uma ficha aqui para mover"}">
+  return `<article class="exp-item exp-pasta${jogosSelecionados.has(j.id) ? " exp-selecionado" : ""}${classeItemWindows("jogo", j.id)}" data-abrir-jogo="${esc(j.id)}" data-ctx-tipo="${compartilhado ? "compartilhado" : "jogo"}" data-ctx-id="${esc(j.id)}"${compartilhado ? "" : ` data-soltar-jogo="${esc(j.id)}"`} tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)} — botão direito para opções${compartilhado ? "" : ", solte uma ficha aqui para mover"}">
     ${comSelecao && !compartilhado ? `<label class="exp-selecionar" title="Selecionar jogo"><input type="checkbox" data-selecionar-jogo="${esc(j.id)}"${jogosSelecionados.has(j.id) ? " checked" : ""} aria-label="Selecionar jogo ${esc(j.nome)}"></label>` : ""}
     ${compartilhado ? "" : menuExplorador(j.nome, "jogo", j.id)}
     ${iconePasta(j)}
     <div class="exp-nome">${esc(j.nome)}</div>
     <div class="exp-meta">${esc(sis.nome)} · ${compartilhado ? `${qtd} participante(s)` : `${qtd} personagem(ns)`}</div>
+    <div class="exp-meta exp-data">${fmtData(j.atividadeEm)}</div>
     ${compartilhado ? `<div class="exp-meta">Compartilhado · ${esc(j.papel || "Jogador")}</div>` : ""}
   </article>`;
 }
 function cardFicha(f, comSelecao) {
   const j = jogoPorId(f.jogoId);
-  return `<article class="exp-item exp-arquivo${fichasSelecionadas.has(f.id) ? " exp-selecionado" : ""}" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}" draggable="true" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)} — arraste para uma pasta ou use o botão direito">
+  return `<article class="exp-item exp-arquivo${fichasSelecionadas.has(f.id) ? " exp-selecionado" : ""}${classeItemWindows("ficha", f.id)}" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}" draggable="true" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)} — arraste para uma pasta ou use o botão direito">
     ${comSelecao ? `<label class="exp-selecionar" title="Selecionar ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}"${fichasSelecionadas.has(f.id) ? " checked" : ""} aria-label="Selecionar ${esc(f.nome)}"></label>` : ""}
     ${menuExplorador(f.nome, "ficha", f.id)}
     ${iconeArquivo(f)}
     <div class="exp-nome">${esc(f.nome)}${f.origemId ? ' <span class="selo" title="Duplicada de outra ficha">cópia</span>' : ""}</div>
     <div class="exp-meta">${esc([f.raca, f.classe].filter(Boolean).join(" · ") || "—")} · Nível ${f.nivel || 1}</div>
     <div class="exp-meta">${j ? esc(j.nome) : "Sem jogo"}</div>
+    <div class="exp-meta exp-sistema">${esc(nomeSistema(f.sistema))}</div>
+    <div class="exp-meta exp-data">${fmtData(f.atividadeEm)}</div>
   </article>`;
 }
 const vazio = (titulo, texto, acao) => `<div class="vazio"><div class="vazio-icone">${icone("dado")}</div><h3>${titulo}</h3><p>${texto}</p>${acao || ""}</div>`;
@@ -294,25 +314,56 @@ function barraFiltros(comJogo) {
       ${SISTEMAS.map(s => `<option${filtros.sistema === s ? " selected" : ""}>${s}</option>`).join("")}</select>
     ${comJogo ? `<select id="f-jogo" aria-label="Filtrar por jogo"><option value="">Todos os jogos</option>
       ${jogosAtivos().map(j => `<option value="${esc(j.id)}"${filtros.jogo === j.id ? " selected" : ""}>${esc(j.nome)}</option>`).join("")}</select>` : ""}
-    <select id="f-ordem" aria-label="Ordenar">
-      <option value="atividade"${filtros.ordem === "atividade" ? " selected" : ""}>Atividade recente</option>
-      <option value="nome"${filtros.ordem === "nome" ? " selected" : ""}>Nome (A–Z)</option>
-      <option value="nivel"${filtros.ordem === "nivel" ? " selected" : ""}>Nível</option></select></div>`;
+    <select id="f-ordem" aria-label="Ordenar">${opcoesOrdem()}</select>
+    ${controlesVisao()}</div>`;
+}
+function opcoesOrdem() {
+  const ops = [["recentes","Mais recentes"],["antigos","Mais antigos"],["nome-az","Nome (A–Z)"],
+    ["nome-za","Nome (Z–A)"],["sistema","Sistema"],["nivel","Nível"]];
+  return ops.map(([v, r]) => `<option value="${v}"${filtros.ordem === v ? " selected" : ""}>${r}</option>`).join("");
+}
+function controlesVisao() {
+  return `<span class="controles-visao" role="group" aria-label="Modo de exibição">
+    <button type="button" data-visao-explorador="icones" aria-pressed="${!modoLista}" title="Ver em ícones">▦ Ícones</button>
+    <button type="button" data-visao-explorador="lista" aria-pressed="${modoLista}" title="Ver em lista">☰ Lista</button></span>`;
+}
+function controlesExplorador() {
+  return `<div class="filtros filtros-compactos">
+    <select id="f-ordem" aria-label="Ordenar">${opcoesOrdem()}</select>${controlesVisao()}</div>`;
+}
+const classeGrade = () => "grade grade-explorador" + (modoLista ? " grade-lista" : "");
+function classeItemWindows(tipo, id) {
+  let c = "";
+  if (focoExplorador && focoExplorador.tipo === tipo && focoExplorador.id === id) c += " exp-focado";
+  if (areaTransferencia && areaTransferencia.modo === "recortar" &&
+      (tipo === "jogo" ? areaTransferencia.jogos : areaTransferencia.fichas).includes(id)) c += " exp-recortado";
+  return c;
+}
+function comparadorOrdem(ehFicha) {
+  const sistemaDe = i => nomeSistema(ehFicha ? ((jogoPorId(i.jogoId) || {}).sistemaId || i.sistema) : (i.sistemaId || i.sistema));
+  const dataDe = i => String(i.atividadeEm || "");
+  switch (filtros.ordem) {
+    case "nome-az": return (a, b) => a.nome.localeCompare(b.nome, "pt-BR");
+    case "nome-za": return (a, b) => b.nome.localeCompare(a.nome, "pt-BR");
+    case "antigos": return (a, b) => dataDe(a).localeCompare(dataDe(b)) || a.nome.localeCompare(b.nome, "pt-BR");
+    case "sistema": return (a, b) => sistemaDe(a).localeCompare(sistemaDe(b), "pt-BR") || a.nome.localeCompare(b.nome, "pt-BR");
+    case "nivel": return (a, b) => (b.nivel || 0) - (a.nivel || 0) || a.nome.localeCompare(b.nome, "pt-BR");
+    default: return (a, b) => dataDe(b).localeCompare(dataDe(a)) || a.nome.localeCompare(b.nome, "pt-BR");
+  }
 }
 function aplicarFiltros(itens, ehFicha) {
   let out = itens.filter(i => (!filtros.busca || i.nome.toLowerCase().includes(filtros.busca.toLowerCase()))
     && (!filtros.sistema || nomeSistema(ehFicha ? ((jogoPorId(i.jogoId) || {}).sistemaId || i.sistema) : (i.sistemaId || i.sistema)) === filtros.sistema)
     && (!ehFicha || !filtros.jogo || i.jogoId === filtros.jogo));
-  out.sort((a, b) => filtros.ordem === "nome" ? a.nome.localeCompare(b.nome)
-    : filtros.ordem === "nivel" ? (b.nivel || 0) - (a.nivel || 0)
-    : String(b.atividadeEm || "").localeCompare(String(a.atividadeEm || "")));
+  out.sort(comparadorOrdem(ehFicha));
   return out;
 }
 function ligarFiltros() {
   const b = $("f-busca"); if (b) b.oninput = () => { filtros.busca = b.value; renderConteudo(true); };
   const s = $("f-sistema"); if (s) s.onchange = () => { filtros.sistema = s.value; renderConteudo(); };
   const j = $("f-jogo"); if (j) j.onchange = () => { filtros.jogo = j.value; renderConteudo(); };
-  const o = $("f-ordem"); if (o) o.onchange = () => { filtros.ordem = o.value; renderConteudo(); };
+  const o = $("f-ordem"); if (o) o.onchange = () => { filtros.ordem = normalizarOrdem(o.value);
+    salvarPrefsExplorador(); renderConteudo(); };
 }
 
 
@@ -543,10 +594,11 @@ function coletarFormFicha() {
 function telaGeral() {
   const jogos = aplicarFiltros(jogosAtivos());
   const soltas = aplicarFiltros(fichasAtivas().filter(f => !f.jogoId), true);
-  const recentes = aplicarFiltros(fichasAtivas(), true).slice(0, 4);
-  const porAtividade = (a, b) => String(b.atividadeEm || "").localeCompare(String(a.atividadeEm || ""));
-  const itens = [...[...jogos].sort(porAtividade).map(j => ({ tipo: "jogo", item: j })),
-                 ...[...soltas].sort(porAtividade).map(f => ({ tipo: "ficha", item: f }))];
+  const recentes = [...fichasAtivas()]
+    .sort((a, b) => String(b.atividadeEm || "").localeCompare(String(a.atividadeEm || ""))).slice(0, 4);
+  // pastas antes dos arquivos, cada grupo na ordenacao escolhida
+  const itens = [...jogos.map(j => ({ tipo: "jogo", item: j })),
+                 ...soltas.map(f => ({ tipo: "ficha", item: f }))];
   return `<header class="hub-topo"><div><h1>Minha biblioteca</h1><p class="muted">Jogos são pastas; fichas sem jogo são arquivos soltos. O selo na pasta mostra o sistema.</p></div>
     <div class="hub-acoes"><button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>
     <button type="button" class="btn" data-novo-personagem>+ Criar personagem</button></div></header>
@@ -560,13 +612,14 @@ function telaGeral() {
         <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
+      ${controlesExplorador()}
       ${jogos.length ? `<div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
-        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>` : ""}
+        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · F2 renomeia · Ctrl+C/X/V copia/recorta/cola · Ctrl+Z desfaz · Delete arquiva · Shift+Delete exclui · setas navegam, Enter abre.</span></div>` : ""}
       <div class="zona-sem-jogo" data-soltar-sem-jogo aria-hidden="true">📄 Solte aqui para deixar a ficha sem jogo</div>
-      ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item, false, true) : cardFicha(x.item)).join("")}</div>`
+      ${itens.length ? `<div class="${classeGrade()}">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item, false, true) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
     <section><h2 class="hub-h2">Personagens recentes</h2>
-      ${recentes.length ? `<div class="grade grade-explorador">${recentes.map(f => cardFicha(f)).join("")}</div>`
+      ${recentes.length ? `<div class="${classeGrade()}">${recentes.map(f => cardFicha(f)).join("")}</div>`
         : vazio("Nenhum personagem ainda", "Crie um personagem dentro de um jogo ou como arquivo solto.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}</section>`;
 }
 function telaJogos() {
@@ -577,8 +630,8 @@ function telaJogos() {
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
       <button type="button" id="arquivar-jogos-selecionados" disabled>Arquivar selecionados</button>
       <button type="button" id="excluir-jogos-selecionados" disabled>Excluir selecionados</button>
-      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
-    ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j, false, true)).join("")}</div>`
+      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · F2 renomeia · Ctrl+C/X/V copia/recorta/cola · Ctrl+Z desfaz · Delete arquiva · Shift+Delete exclui · setas navegam, Enter abre.</span></div>
+    ${jogos.length ? `<div class="${classeGrade()}">${jogos.map(j => cardJogo(j, false, true)).join("")}</div>`
       : vazio("Nenhum jogo encontrado", "Ajuste a busca ou crie um novo jogo.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}`;
 }
 function telaCompartilhados() {
@@ -587,7 +640,7 @@ function telaCompartilhados() {
       ${estado.convites.map(c => `<div class="convite"><div><b>${esc(c.jogoNome)}</b><p class="muted">${esc(c.sistema || "")} · de ${esc(c.de || "")}</p></div>
       <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
       <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
-    ${estado.compartilhados.length ? `<div class="grade grade-explorador">${estado.compartilhados.map(j => cardJogo(j, true)).join("")}</div>`
+    ${estado.compartilhados.length ? `<div class="${classeGrade()}">${estado.compartilhados.map(j => cardJogo(j, true)).join("")}</div>`
       : vazio("Nada compartilhado ainda", "Quando um mestre convidar você e você aceitar, o jogo aparece aqui. Sem backend próprio, convites reais chegam pelo compartilhamento do Google Drive.")}`;
 }
 function telaFichas() {
@@ -598,8 +651,8 @@ function telaFichas() {
     ${barraFiltros(true)}
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
       <button type="button" id="excluir-selecionadas" disabled>Excluir selecionadas</button>
-      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
-    ${fichas.length ? `<div class="grade grade-explorador">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
+      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · F2 renomeia · Ctrl+C/X/V copia/recorta/cola · Ctrl+Z desfaz · Delete arquiva · Shift+Delete exclui · setas navegam, Enter abre.</span></div>
+    ${fichas.length ? `<div class="${classeGrade()}">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
       : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
     <input type="file" id="importar-arquivo" accept="application/json,.json" class="hidden">`;
 }
@@ -1429,7 +1482,7 @@ function modalPersonagem(jogoIdFixo) {
     async dados => { await criarFichaRegistro(dados); await recarregar(true); }, "Criar personagem");
   if (!jogoFixo) ligarEtapasModal();
 }
-async function criarFichaRegistro(dados, dadosExtra) {
+async function criarFichaRegistro(dados, dadosExtra, silencioso) {
   const jogo = dados.jogoId ? jogoPorId(dados.jogoId) : null;
   if (dados.jogoId && !jogo) throw new Error("Jogo de destino não encontrado.");
   const sistemaId = sistemaIdDe(jogo ? (jogo.sistemaId || jogo.sistema) : (dados.sistemaId || (dadosExtra || {}).sistema));
@@ -1444,10 +1497,11 @@ async function criarFichaRegistro(dados, dadosExtra) {
     atividadeEm: new Date().toISOString(), dados: valores };
   estado.fichas.unshift(ficha);
   if (jogo) jogo.atividadeEm = ficha.atividadeEm;
-  salvarMeta(); status(jogo ? `Personagem “${dados.nome}” criado em ${jogo.nome}.` : `Personagem “${dados.nome}” criado como ficha sem jogo.`);
+  salvarMeta();
+  if (!silencioso) status(jogo ? `Personagem “${dados.nome}” criado em ${jogo.nome}.` : `Personagem “${dados.nome}” criado como ficha sem jogo.`);
   return ficha;
 }
-async function moverFichaPara(ficha, destinoId, comDesfazer) {
+async function moverFichaPara(ficha, destinoId, comDesfazer, registrar = true) {
   const anterior = ficha.jogoId || "";
   destinoId = destinoId || "";
   if (anterior === destinoId) {
@@ -1466,7 +1520,9 @@ async function moverFichaPara(ficha, destinoId, comDesfazer) {
   } catch (e) { /* overlay local ja guarda o vinculo */ }
   renderConteudo();
   const msg = destino ? `“${ficha.nome}” movida para ${destino.nome}.` : `“${ficha.nome}” agora é ficha sem jogo.`;
-  if (comDesfazer) mostrarToastDesfazer(msg, () => moverFichaPara(ficha, anterior, false));
+  if (registrar) registrarDesfazer(`mover “${ficha.nome}”`,
+    () => moverFichaPara(ficha, anterior, false, false));
+  if (comDesfazer) mostrarToastDesfazer(msg, () => desfazerUltimaAcao());
   else status(msg);
   return true;
 }
@@ -1495,12 +1551,11 @@ function modalDuplicar(ficha) {
     <label class="campo largo"><span>Jogo de destino</span><select name="jogoId">${opcoesJogos(ficha.jogoId || "", true)}</select></label></div>
     <p class="muted">A cópia é independente: alterar uma não muda a outra. A origem fica registrada.</p>`,
     async dados => {
-      const { linhas } = await lerLinhas(ficha.id, "ficha");
-      const extra = {}; linhas.forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") extra[l[0]] = l[1]; });
-      delete extra.criada_em;
-      await criarFichaRegistro({ nome: dados.nome.trim() || ficha.nome + " (cópia)", jogoId: dados.jogoId,
-        classe: ficha.classe, raca: ficha.raca, nivel: ficha.nivel, origemId: ficha.id }, extra);
+      const copia = await duplicarFichaRegistro(ficha, dados.jogoId,
+        dados.nome.trim() || ficha.nome + " (cópia)");
+      registrarDesfazer(`duplicar “${ficha.nome}”`, () => removerRegistrosSilencioso([], [copia]));
       await recarregar(true);
+      status(`Ficha duplicada como “${copia.nome}”.`);
     }, "Duplicar ficha");
 }
 function modalConvidar(jogo) {
@@ -1695,6 +1750,11 @@ function confirmarArquivarExcluir(acao, jogos, fichas) {
   { confirmacao: true, focoCancelar: excluir, classeEnviar: excluir ? "perigo" : "" });
 }
 function executarArquivamento(jogos, fichas) {
+  registrarDesfazer(`arquivar ${resumoItens(jogos, fichas)}`, () => {
+    jogos.forEach(j => { j.arquivado = false; });
+    fichas.forEach(f => { f.arquivada = false; });
+    salvarMeta(); renderConteudo(); atualizarSelecao();
+  });
   jogos.forEach(j => { j.arquivado = true; jogosSelecionados.delete(j.id); });
   fichas.forEach(f => { f.arquivada = true; fichasSelecionadas.delete(f.id); });
   if (jogoAberto && jogos.some(j => j.id === jogoAberto.id)) jogoAberto = null;
@@ -1713,6 +1773,7 @@ async function executarExclusao(jogos, fichas) {
   if (jogoAberto && jogos.some(j => j.id === jogoAberto.id)) jogoAberto = null;
   if (fichaAberta && (fichas.some(f => f.id === fichaAberta.id) ||
       jogos.some(j => fichaAberta.jogoId === j.id))) fichaAberta = null;
+  registrarDesfazer(`excluir ${resumoItens(jogos, fichas)}`, null); // permanente: nao desfaz
   const extra = fichasDosJogos.filter(f => !fichas.some(x => x.id === f.id)).length;
   status(`${resumoItens(jogos, fichas)} excluído(s)${extra ? `, com ${extra} ficha(s) dos jogos` : ""}.`);
   await recarregar(true); atualizarSelecao();
@@ -1733,6 +1794,208 @@ async function excluirRegistro(tipo, id) {
   else await api(`https://www.googleapis.com/drive/v3/files/${id}`, { method: "PATCH", body: JSON.stringify({ trashed: true }) });
 }
 
+
+
+// ---------- Windows: desfazer (Ctrl+Z), renomear (F2), copiar/recortar/colar ----------
+function registrarDesfazer(descricao, desfazer) {
+  pilhaDesfazer.push({ descricao, desfazer });
+  if (pilhaDesfazer.length > 20) pilhaDesfazer.splice(0, pilhaDesfazer.length - 20);
+}
+async function desfazerUltimaAcao() {
+  const acao = pilhaDesfazer.pop();
+  if (!acao) { status("Nada para desfazer."); return false; }
+  if (!acao.desfazer) { status(`“${acao.descricao}” foi exclusão permanente e não tem desfazer.`); return false; }
+  await acao.desfazer();
+  status(`Desfeito: ${acao.descricao}.`);
+  return true;
+}
+async function renomearRegistro(tipo, item, novoNome, registrar = true) {
+  const anterior = item.nome;
+  novoNome = String(novoNome || "").trim();
+  if (!novoNome || novoNome === anterior) return false;
+  item.nome = novoNome;
+  item.atividadeEm = new Date().toISOString();
+  if (tipo === "ficha") item.dados = { ...(item.dados || {}), nome_personagem: novoNome };
+  salvarMeta();
+  try {
+    if (DEMO) {
+      const chave = tipo + "s", a = demoStore.get(chave), reg = a.find(x => x.id === item.id);
+      if (reg) { reg.nome = novoNome;
+        reg.linhas = mesclarLinhas(reg.linhas, tipo === "ficha" ? { nome_personagem: novoNome } : { nome: novoNome });
+        demoStore.set(chave, a); }
+    } else {
+      const { linhas, aba } = await lerLinhas(item.id, tipo);
+      await gravarLinhas(item.id, tipo,
+        mesclarLinhas(linhas, tipo === "ficha" ? { nome_personagem: novoNome } : { nome: novoNome }), aba);
+      await api(`https://www.googleapis.com/drive/v3/files/${item.id}`, { method: "PATCH",
+        body: JSON.stringify({ name: `${tipo === "ficha" ? "Ficha" : "Jogo"} RPG — ${novoNome}` }) });
+    }
+  } catch (e) { /* overlay local ja guarda o nome */ }
+  if (registrar) registrarDesfazer(`renomear “${anterior}” para “${novoNome}”`,
+    () => renomearRegistro(tipo, item, anterior, false));
+  renderConteudo();
+  status(`Renomeado para “${novoNome}”.`);
+  return true;
+}
+function iniciarRenomear(tipo, id) {
+  const item = tipo === "jogo" ? jogoPorId(id) : estado.fichas.find(f => f.id === id);
+  const el = document.querySelector(`#hub-conteudo .exp-item[data-ctx-tipo="${tipo}"][data-ctx-id="${CSS.escape(id)}"]`);
+  if (!item || !el) return false;
+  const nomeEl = el.querySelector(".exp-nome"); if (!nomeEl) return false;
+  if (el.querySelector(".exp-renomear")) return true;
+  const input = document.createElement("input");
+  input.type = "text"; input.className = "exp-renomear"; input.value = item.nome;
+  input.setAttribute("aria-label", `Renomear ${item.nome}`);
+  nomeEl.replaceWith(input);
+  input.focus(); input.select();
+  let encerrado = false;
+  const encerrar = async confirmar => {
+    if (encerrado) return; encerrado = true;
+    const novo = input.value.trim();
+    if (confirmar && novo && novo !== item.nome) await renomearRegistro(tipo, item, novo);
+    else { renderConteudo(); if (confirmar && !novo) status("Nome vazio não salva; mantive o nome anterior."); }
+  };
+  input.addEventListener("keydown", e => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); encerrar(true); }
+    else if (e.key === "Escape") { e.preventDefault(); encerrar(false); }
+  });
+  input.addEventListener("click", e => e.stopPropagation());
+  input.addEventListener("blur", () => encerrar(true));
+  return true;
+}
+async function duplicarFichaRegistro(ficha, destinoId, nome) {
+  const { linhas } = await lerLinhas(ficha.id, "ficha");
+  const extra = {}; linhas.forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") extra[l[0]] = l[1]; });
+  delete extra.criada_em;
+  return criarFichaRegistro({ nome: nome || ficha.nome + " (cópia)",
+    jogoId: destinoId === undefined ? (ficha.jogoId || "") : destinoId,
+    classe: ficha.classe, raca: ficha.raca, nivel: ficha.nivel, origemId: ficha.id }, extra, true);
+}
+async function duplicarJogoRegistro(jogo) {
+  const copia = await criarJogoRegistro({ nome: jogo.nome + " (cópia)",
+    sistemaId: sistemaIdDe(jogo.sistemaId || jogo.sistema), descricao: jogo.descricao || "",
+    edicao: jogo.edicao || "", capa: jogo.capa || "", visibilidade: "privado" }, true);
+  const clonar = v => JSON.parse(JSON.stringify(v || []));
+  copia.journal = clonar(jogo.journal); copia.pastasJournal = clonar(jogo.pastasJournal);
+  copia.cenas = clonar(jogo.cenas); copia.cenaAtualId = jogo.cenaAtualId || "";
+  copia.mesa = JSON.parse(JSON.stringify(jogo.mesa || {})); copia.tabelas = clonar(jogo.tabelas);
+  const fichasCopiadas = [];
+  for (const f of fichasDoJogoTodas(jogo.id).filter(x => !x.arquivada))
+    fichasCopiadas.push(await duplicarFichaRegistro(f, copia.id, f.nome));
+  salvarMeta();
+  return { jogo: copia, fichas: fichasCopiadas };
+}
+async function removerRegistrosSilencioso(jogos, fichas) {
+  const ids = [...jogos.map(j => j.id), ...fichas.map(f => f.id)];
+  if (ids.length) { try { await excluirIdsEmLote(ids); } catch (e) {} }
+  const fora = new Set(ids);
+  estado.jogos = estado.jogos.filter(j => !fora.has(j.id));
+  estado.fichas = estado.fichas.filter(f => !fora.has(f.id));
+  ids.forEach(id => { jogosSelecionados.delete(id); fichasSelecionadas.delete(id); });
+  salvarMeta(); renderConteudo(); atualizarSelecao();
+}
+async function moverFichasPara(fichas, destinoId, rotulo) {
+  destinoId = destinoId || "";
+  const anteriores = fichas.map(f => ({ ficha: f, anterior: f.jogoId || "" }))
+    .filter(x => x.anterior !== destinoId);
+  if (!anteriores.length) {
+    const atual = jogoPorId(destinoId);
+    status(atual ? `Já está tudo em ${atual.nome}.` : "Já está tudo sem jogo.");
+    return 0;
+  }
+  for (const { ficha } of anteriores) await moverFichaPara(ficha, destinoId, false, false);
+  registrarDesfazer(rotulo || `mover ${anteriores.length} ficha(s)`, async () => {
+    for (const { ficha, anterior } of anteriores) await moverFichaPara(ficha, anterior, false, false);
+  });
+  renderConteudo();
+  const destino = jogoPorId(destinoId);
+  mostrarToastDesfazer(destino
+    ? `${anteriores.length} ficha(s) movida(s) para ${destino.nome}.`
+    : `${anteriores.length} ficha(s) agora sem jogo.`, () => desfazerUltimaAcao());
+  return anteriores.length;
+}
+function itensParaTransferencia() {
+  const { jogos, fichas } = itensSelecionados();
+  if (jogos.length || fichas.length) return { jogos, fichas };
+  if (focoExplorador) {
+    if (focoExplorador.tipo === "jogo") { const j = jogoPorId(focoExplorador.id); if (j) return { jogos: [j], fichas: [] }; }
+    if (focoExplorador.tipo === "ficha") { const f = estado.fichas.find(x => x.id === focoExplorador.id); if (f) return { jogos: [], fichas: [f] }; }
+  }
+  return { jogos: [], fichas: [] };
+}
+function copiarRecortar(modo) {
+  const { jogos, fichas } = itensParaTransferencia();
+  if (modo === "recortar" && !fichas.length) {
+    status(jogos.length ? "Recortar é para fichas: selecione fichas e cole dentro de um jogo (ou na biblioteca, para deixar sem jogo)."
+      : "Selecione fichas primeiro para recortar (Ctrl+X).");
+    return false;
+  }
+  if (!jogos.length && !fichas.length) {
+    status("Selecione jogos ou fichas primeiro para copiar (Ctrl+C).");
+    return false;
+  }
+  areaTransferencia = { modo,
+    jogos: modo === "recortar" ? [] : jogos.map(j => j.id),
+    fichas: fichas.map(f => f.id) };
+  sincronizarSelecaoVisual();
+  const resumo = resumoItens(modo === "recortar" ? [] : jogos, fichas);
+  status(modo === "recortar"
+    ? `${resumo} recortado(s). Cole com Ctrl+V dentro de um jogo, ou na biblioteca para deixar sem jogo. Esc cancela.`
+    : `${resumo} copiado(s). Cole com Ctrl+V para duplicar.`);
+  return true;
+}
+function destinoColagem() {
+  if (jogoAberto) return jogoAberto.id;
+  if (jogosSelecionados.size === 1) {
+    const id = [...jogosSelecionados][0];
+    if (!areaTransferencia || !areaTransferencia.jogos.includes(id)) return id;
+  }
+  return null; // sem destino explicito
+}
+async function colarTransferencia() {
+  if (!areaTransferencia) { status("Nada copiado ou recortado para colar."); return false; }
+  const { modo } = areaTransferencia;
+  const jogos = areaTransferencia.jogos.map(id => jogoPorId(id)).filter(Boolean);
+  const fichas = areaTransferencia.fichas.map(id => estado.fichas.find(f => f.id === id)).filter(Boolean);
+  if (!jogos.length && !fichas.length) { areaTransferencia = null; status("O que foi copiado não existe mais."); return false; }
+  const destinoExplicito = destinoColagem();
+  if (modo === "recortar") {
+    const destinoId = destinoExplicito || "";
+    areaTransferencia = null;
+    await moverFichasPara(fichas, destinoId, `mover ${fichas.length} ficha(s) (recortar/colar)`);
+    sincronizarSelecaoVisual();
+    return true;
+  }
+  const novosJogos = [], novasFichas = [];
+  for (const j of jogos) {
+    const r = await duplicarJogoRegistro(j);
+    novosJogos.push(r.jogo); novasFichas.push(...r.fichas);
+  }
+  for (const f of fichas)
+    novasFichas.push(await duplicarFichaRegistro(f,
+      destinoExplicito === null ? undefined : destinoExplicito));
+  registrarDesfazer(`colar cópia de ${resumoItens(jogos, fichas)}`,
+    () => removerRegistrosSilencioso(novosJogos, novasFichas));
+  jogosSelecionados.clear(); fichasSelecionadas.clear();
+  novosJogos.forEach(j => jogosSelecionados.add(j.id));
+  novasFichas.filter(f => !novosJogos.some(j => j.id === f.jogoId))
+    .forEach(f => fichasSelecionadas.add(f.id));
+  salvarMeta(); renderConteudo(); atualizarSelecao();
+  const destino = destinoExplicito ? jogoPorId(destinoExplicito) : null;
+  mostrarToastDesfazer(destino
+    ? `Cópia colada em ${destino.nome}: ${resumoItens(novosJogos, novasFichas)}.`
+    : `Cópia colada na biblioteca: ${resumoItens(novosJogos, novasFichas)}.`,
+    () => desfazerUltimaAcao());
+  return true;
+}
+function cancelarRecorte() {
+  if (!areaTransferencia || areaTransferencia.modo !== "recortar") return false;
+  areaTransferencia = null;
+  sincronizarSelecaoVisual();
+  status("Recorte cancelado.");
+  return true;
+}
 
 // ---------- menu de contexto do explorador (botao direito / toque longo / ⋯) ----------
 // Padrao web/mobile (Drive/Arquivos): PC = caixa no cursor; mobile = folha
@@ -1758,6 +2021,7 @@ function opcoesMenuContexto(tipo, id) {
       <button type="button" role="menuitem" data-novo-jogo>Novo jogo</button>
       <button type="button" role="menuitem" data-novo-personagem="">Novo personagem</button>
       <div class="ctx-sep"></div>
+      ${areaTransferencia ? `<button type="button" role="menuitem" data-colar-menu>Colar${areaTransferencia.modo === "recortar" ? " (mover para cá)" : " cópia"}</button>` : ""}
       <button type="button" role="menuitem" data-selecionar-todos-menu>Selecionar todos</button>
       ${temSelecao ? `<button type="button" role="menuitem" data-limpar-selecao-menu>Limpar seleção</button>` : ""}`;
   }
@@ -1776,6 +2040,8 @@ function opcoesMenuContexto(tipo, id) {
       <button type="button" role="menuitem" data-abrir-jogo="${esc(j.id)}">Abrir</button>
       ${tipo === "compartilhado" ? `<div class="ctx-rotulo">Compartilhado com você — arquivar/excluir é do proprietário.</div>` : `
       <button type="button" role="menuitem" data-editar-jogo="${esc(j.id)}">Editar</button>
+      <button type="button" role="menuitem" data-renomear="jogo:${esc(j.id)}">Renomear (F2)</button>
+      <button type="button" role="menuitem" data-copiar-item="jogo:${esc(j.id)}">Copiar (Ctrl+C)</button>
       <button type="button" role="menuitem" data-novo-personagem="${esc(j.id)}">Novo personagem aqui</button>
       <button type="button" role="menuitem" data-selecionar-jogo-menu="${esc(j.id)}">${jogosSelecionados.has(j.id) ? "Desmarcar seleção" : "Selecionar"}</button>
       <div class="ctx-sep"></div>
@@ -1788,6 +2054,9 @@ function opcoesMenuContexto(tipo, id) {
     <button type="button" role="menuitem" data-abrir-ficha="${esc(f.id)}">Abrir</button>
     <button type="button" role="menuitem" data-alternar-mover aria-expanded="false">Mover para jogo <span class="ctx-seta">▸</span></button>
     <div class="ctx-submenu hidden">${destinosMoverHTML(f)}</div>
+    <button type="button" role="menuitem" data-renomear="ficha:${esc(f.id)}">Renomear (F2)</button>
+    <button type="button" role="menuitem" data-copiar-item="ficha:${esc(f.id)}">Copiar (Ctrl+C)</button>
+    <button type="button" role="menuitem" data-recortar-item="ficha:${esc(f.id)}">Recortar (Ctrl+X)</button>
     <button type="button" role="menuitem" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
     <button type="button" role="menuitem" data-exportar-ficha="${esc(f.id)}">Exportar JSON</button>
     <button type="button" role="menuitem" data-selecionar-menu="${esc(f.id)}">${fichasSelecionadas.has(f.id) ? "Desmarcar seleção" : "Selecionar"}</button>
@@ -1888,18 +2157,35 @@ window.addEventListener("scroll", () => { if (menuCtxAberto && !menuCtxAberto.fo
 window.addEventListener("resize", fecharMenuContexto);
 
 // ---------- arrastar ficha para dentro de um jogo (PC) ----------
-let fichaArrastadaId = null;
+let fichaArrastadaId = null, fichasArrastadasIds = [];
 document.addEventListener("dragstart", e => {
   const item = e.target.closest(".exp-arquivo[data-ctx-id]");
   if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha],[data-selecionar-jogo]")) { e.preventDefault(); return; }
   fichaArrastadaId = item.dataset.ctxId;
+  // arrastar um item da selecao move todas as fichas selecionadas juntas
+  fichasArrastadasIds = fichasSelecionadas.has(fichaArrastadaId) && fichasSelecionadas.size > 1
+    ? [...fichasSelecionadas] : [fichaArrastadaId];
+  fichasArrastadasIds.forEach(id => {
+    const el = document.querySelector(`.exp-arquivo[data-ctx-id="${CSS.escape(id)}"]`);
+    if (el) el.classList.add("arrastando");
+  });
   item.classList.add("arrastando");
   document.body.classList.add("arrastando-ficha");
   if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move";
-    try { e.dataTransfer.setData("text/plain", fichaArrastadaId); } catch (err) {} }
+    try { e.dataTransfer.setData("text/plain", fichasArrastadasIds.join(",")); } catch (err) {}
+    if (fichasArrastadasIds.length > 1 && e.dataTransfer.setDragImage) {
+      try {
+        const fantasma = document.createElement("div");
+        fantasma.className = "arrasto-contagem";
+        fantasma.textContent = `📄 ${fichasArrastadasIds.length} fichas`;
+        document.body.appendChild(fantasma);
+        e.dataTransfer.setDragImage(fantasma, 10, 10);
+        setTimeout(() => fantasma.remove(), 0);
+      } catch (err) {}
+    } }
 });
 function limparArrasto() {
-  fichaArrastadaId = null;
+  fichaArrastadaId = null; fichasArrastadasIds = [];
   document.body.classList.remove("arrastando-ficha");
   document.querySelectorAll(".arrastando,.alvo-soltar").forEach(x => x.classList.remove("arrastando", "alvo-soltar"));
 }
@@ -1913,11 +2199,14 @@ document.addEventListener("dragover", e => {
 document.addEventListener("drop", async e => {
   if (!fichaArrastadaId) return;
   const alvo = e.target.closest("[data-soltar-jogo],[data-soltar-sem-jogo]");
-  const ficha = estado.fichas.find(f => f.id === fichaArrastadaId);
+  const fichas = fichasArrastadasIds
+    .map(id => estado.fichas.find(f => f.id === id)).filter(Boolean);
   limparArrasto();
-  if (!alvo || !ficha) return;
+  if (!alvo || !fichas.length) return;
   e.preventDefault();
-  await moverFichaPara(ficha, alvo.dataset.soltarJogo || "", true);
+  if (fichas.length === 1) await moverFichaPara(fichas[0], alvo.dataset.soltarJogo || "", true);
+  else await moverFichasPara(fichas, alvo.dataset.soltarJogo || "",
+    `mover ${fichas.length} fichas arrastando`);
 });
 
 // ---------- selecao por caixa (rubber band, igual Windows Explorer) ----------
@@ -1933,6 +2222,11 @@ function sincronizarSelecaoVisual() {
     const sel = tipo === "jogo" ? jogosSelecionados.has(id)
       : tipo === "ficha" ? fichasSelecionadas.has(id) : false;
     item.classList.toggle("exp-selecionado", sel);
+    item.classList.toggle("exp-focado",
+      !!focoExplorador && focoExplorador.tipo === tipo && focoExplorador.id === id);
+    item.classList.toggle("exp-recortado", !!areaTransferencia &&
+      areaTransferencia.modo === "recortar" &&
+      (tipo === "jogo" ? areaTransferencia.jogos : areaTransferencia.fichas).includes(id));
     const caixa = item.querySelector("[data-selecionar-jogo],[data-selecionar-ficha]");
     if (caixa) caixa.checked = sel;
   });
@@ -2075,9 +2369,32 @@ document.addEventListener("click", async e => {
     }
     const conjunto = tipo === "jogo" ? jogosSelecionados : fichasSelecionadas;
     if (conjunto.has(id)) conjunto.delete(id); else conjunto.add(id);
-    ancoraSelecao = { tipo, id };
+    ancoraSelecao = { tipo, id }; focoExplorador = { tipo, id };
     sincronizarSelecaoVisual(); return;
   }
+  if (el = alvo("[data-visao-explorador]")) {
+    modoLista = el.dataset.visaoExplorador === "lista";
+    salvarPrefsExplorador(); renderConteudo(); return;
+  }
+  if (el = alvo("[data-renomear]")) {
+    const [tipo, id] = el.dataset.renomear.split(/:(.+)/);
+    fecharMenuContexto();
+    focoExplorador = { tipo, id }; ancoraSelecao = { tipo, id };
+    sincronizarSelecaoVisual();
+    iniciarRenomear(tipo, id); return;
+  }
+  if (el = alvo("[data-copiar-item],[data-recortar-item]")) {
+    const recortar = el.hasAttribute("data-recortar-item");
+    const [tipo, id] = (recortar ? el.dataset.recortarItem : el.dataset.copiarItem).split(/:(.+)/);
+    fecharMenuContexto();
+    if (!(tipo === "jogo" ? jogosSelecionados : fichasSelecionadas).has(id)) {
+      jogosSelecionados.clear(); fichasSelecionadas.clear();
+      (tipo === "jogo" ? jogosSelecionados : fichasSelecionadas).add(id);
+    }
+    focoExplorador = { tipo, id }; ancoraSelecao = { tipo, id };
+    copiarRecortar(recortar ? "recortar" : "copiar"); return;
+  }
+  if (alvo("[data-colar-menu]")) { fecharMenuContexto(); await colarTransferencia(); return; }
   if (alvo("[data-fechar-ctx]")) return fecharMenuContexto();
   if (alvo("[data-selecionar-todos-menu]")) {
     document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]").forEach(item => {
@@ -2109,10 +2426,8 @@ document.addEventListener("click", async e => {
     const destinoId = el.dataset.moverSelecionadas || "";
     fecharMenuContexto();
     const fichas = [...fichasSelecionadas].map(id => estado.fichas.find(f => f.id === id)).filter(Boolean);
-    for (const f of fichas) await moverFichaPara(f, destinoId, false);
+    await moverFichasPara(fichas, destinoId, `mover ${fichas.length} ficha(s)`);
     fichasSelecionadas.clear(); atualizarSelecao(); renderConteudo();
-    const destino = jogoPorId(destinoId);
-    status(destino ? `${fichas.length} ficha(s) movida(s) para ${destino.nome}.` : `${fichas.length} ficha(s) agora sem jogo.`);
     return;
   }
   if (el = alvo("[data-selecionar-menu]")) {
@@ -2311,8 +2626,8 @@ document.addEventListener("click", async e => {
     abaFicha = el.dataset.aba; return renderConteudo(); }
   if (alvo("[data-voltar-jogos]")) { jogoAberto = null; vista = "jogos"; return renderConteudo(); }
   if (el = alvo("[data-selecionar-ficha],[data-selecionar-jogo]")) return;
-  if (el = alvo("[data-abrir-ficha]")) { ancoraSelecao = { tipo: "ficha", id: el.dataset.abrirFicha }; return abrirFicha(el.dataset.abrirFicha); }
-  if (el = alvo("[data-abrir-jogo]")) { ancoraSelecao = { tipo: "jogo", id: el.dataset.abrirJogo }; const j = jogoPorId(el.dataset.abrirJogo);
+  if (el = alvo("[data-abrir-ficha]")) { ancoraSelecao = { tipo: "ficha", id: el.dataset.abrirFicha }; focoExplorador = { tipo: "ficha", id: el.dataset.abrirFicha }; return abrirFicha(el.dataset.abrirFicha); }
+  if (el = alvo("[data-abrir-jogo]")) { ancoraSelecao = { tipo: "jogo", id: el.dataset.abrirJogo }; focoExplorador = { tipo: "jogo", id: el.dataset.abrirJogo }; const j = jogoPorId(el.dataset.abrirJogo);
     if (j) { jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 }); } return; }
 });
 document.addEventListener("change", e => {
@@ -2402,6 +2717,143 @@ document.addEventListener("keydown", e => {
     if (["1","2","3","4","5"].includes(e.key)) { ferramentaMesa = ferramentas[parseInt(e.key)-1]; renderConteudo(); return; }
   }
   if (e.key === "Enter" && e.target.matches && e.target.matches("[data-abrir-jogo],[data-abrir-ficha]")) e.target.click();
+});
+
+
+// ---------- teclado estilo Windows: F2, Ctrl+C/X/V/Z, setas, Enter ----------
+// So na biblioteca (geral/jogos/fichas); Ctrl+V tambem dentro de um jogo
+// (cola/movimenta para ele). Nunca digitando, com modal/menu aberto ou
+// editando ficha/mesa (exceto o Ctrl+V de destino acima).
+function itensGradeExplorador() {
+  return [...document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]")]
+    .filter(x => ["jogo", "ficha"].includes(x.dataset.ctxTipo));
+}
+function focarItemExplorador(item, selecionarSozinho) {
+  if (!item) return;
+  focoExplorador = { tipo: item.dataset.ctxTipo, id: item.dataset.ctxId };
+  if (selecionarSozinho) {
+    jogosSelecionados.clear(); fichasSelecionadas.clear();
+    (focoExplorador.tipo === "jogo" ? jogosSelecionados : fichasSelecionadas).add(focoExplorador.id);
+    ancoraSelecao = { ...focoExplorador };
+  }
+  sincronizarSelecaoVisual();
+  if (item.focus) item.focus({ preventScroll: true });
+  if (item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
+}
+function selecionarIntervaloAte(item) {
+  const itens = itensGradeExplorador();
+  const iAtual = itens.indexOf(item);
+  let iAncora = ancoraSelecao
+    ? itens.findIndex(x => x.dataset.ctxTipo === ancoraSelecao.tipo && x.dataset.ctxId === ancoraSelecao.id)
+    : -1;
+  if (iAncora < 0) iAncora = iAtual;
+  jogosSelecionados.clear(); fichasSelecionadas.clear();
+  itens.slice(Math.min(iAncora, iAtual), Math.max(iAncora, iAtual) + 1).forEach(x => {
+    (x.dataset.ctxTipo === "jogo" ? jogosSelecionados : fichasSelecionadas).add(x.dataset.ctxId);
+  });
+  focoExplorador = { tipo: item.dataset.ctxTipo, id: item.dataset.ctxId };
+  sincronizarSelecaoVisual();
+  if (item.focus) item.focus({ preventScroll: true });
+  if (item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
+}
+function vizinhoGrade(item, direcao) {
+  const itens = itensGradeExplorador();
+  const i = itens.indexOf(item);
+  if (i < 0) return itens[0] || null;
+  if (direcao === "esquerda") return itens[i - 1] || item;
+  if (direcao === "direita") return itens[i + 1] || item;
+  // cima/baixo pela posicao visual: linha vizinha, coluna mais perto
+  const r = item.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const candidatos = itens.filter(x => x !== item).map(x => {
+    const q = x.getBoundingClientRect();
+    return { x, cx: q.left + q.width / 2, cy: q.top + q.height / 2 };
+  }).filter(c => direcao === "baixo" ? c.cy > cy + 4 : c.cy < cy - 4);
+  if (!candidatos.length) // sem layout (ou lista de 1 coluna): anterior/proximo
+    return itens[direcao === "baixo" ? i + 1 : i - 1] || item;
+  const linhaAlvo = direcao === "baixo"
+    ? Math.min(...candidatos.map(c => c.cy)) : Math.max(...candidatos.map(c => c.cy));
+  return candidatos.filter(c => Math.abs(c.cy - linhaAlvo) <= 4)
+    .sort((a, b) => Math.abs(a.cx - cx) - Math.abs(b.cx - cx))[0].x;
+}
+document.addEventListener("keydown", async e => {
+  const alvoEl = e.target || {};
+  const digitando = /INPUT|TEXTAREA|SELECT/.test(alvoEl.tagName || "") || alvoEl.isContentEditable ||
+    /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "") ||
+    (document.activeElement && document.activeElement.isContentEditable);
+  const modalAberto = !$("hub-modal").classList.contains("hidden");
+  const appAberto = !$("app").classList.contains("hidden");
+  if (!appAberto || digitando || modalAberto || fichaAberta || menuCtxAberto) return;
+  const naBiblioteca = !jogoAberto && ["geral", "jogos", "fichas"].includes(vista);
+  const tecla = String(e.key || "").toLowerCase();
+  const comCtrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+  if (comCtrl && tecla === "v" && (naBiblioteca || jogoAberto)) {
+    e.preventDefault(); await colarTransferencia(); return;
+  }
+  if (!naBiblioteca) return;
+  if (e.key === "Escape" && cancelarRecorte()) { e.preventDefault(); return; }
+  if (comCtrl && !e.shiftKey && tecla === "c") {
+    const selTexto = window.getSelection && String(window.getSelection() || "");
+    if (selTexto && !alvoEl.closest?.(".exp-item")) return; // copiar texto da pagina
+    e.preventDefault(); copiarRecortar("copiar"); return;
+  }
+  if (comCtrl && !e.shiftKey && tecla === "x") {
+    e.preventDefault(); copiarRecortar("recortar"); return;
+  }
+  if (comCtrl && !e.shiftKey && tecla === "z") {
+    e.preventDefault(); await desfazerUltimaAcao(); return;
+  }
+  if (e.key === "F2" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const { jogos, fichas } = itensSelecionados();
+    const alvoRenomear = (jogos.length + fichas.length === 1)
+      ? { tipo: jogos.length ? "jogo" : "ficha", id: (jogos[0] || fichas[0]).id }
+      : focoExplorador;
+    if (alvoRenomear) {
+      e.preventDefault();
+      focoExplorador = alvoRenomear;
+      iniciarRenomear(alvoRenomear.tipo, alvoRenomear.id);
+    } else status("Selecione um jogo ou ficha para renomear com F2.");
+    return;
+  }
+  const setas = { ArrowLeft: "esquerda", ArrowRight: "direita", ArrowUp: "cima", ArrowDown: "baixo" };
+  if (setas[e.key] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const itens = itensGradeExplorador(); if (!itens.length) return;
+    e.preventDefault();
+    let atual = focoExplorador
+      ? itens.find(x => x.dataset.ctxTipo === focoExplorador.tipo && x.dataset.ctxId === focoExplorador.id)
+      : null;
+    if (!atual && document.activeElement && document.activeElement.classList &&
+        document.activeElement.classList.contains("exp-item")) atual = document.activeElement;
+    if (!atual) { focarItemExplorador(itens[0], !e.shiftKey); return; }
+    const vizinho = vizinhoGrade(atual, setas[e.key]);
+    if (e.shiftKey) selecionarIntervaloAte(vizinho);
+    else focarItemExplorador(vizinho, true);
+    return;
+  }
+  if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const itens = itensGradeExplorador(); if (!itens.length) return;
+    e.preventDefault();
+    const alvoItem = e.key === "Home" ? itens[0] : itens[itens.length - 1];
+    if (e.shiftKey) selecionarIntervaloAte(alvoItem);
+    else focarItemExplorador(alvoItem, true);
+    return;
+  }
+  if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // se o foco do DOM ja esta num item, o handler existente abre no clique
+    if (alvoEl.matches && alvoEl.matches("[data-abrir-jogo],[data-abrir-ficha]")) return;
+    const { jogos, fichas } = itensSelecionados();
+    const abrir = focoExplorador ||
+      (jogos.length + fichas.length === 1
+        ? { tipo: jogos.length ? "jogo" : "ficha", id: (jogos[0] || fichas[0]).id } : null);
+    if (abrir) {
+      e.preventDefault();
+      ancoraSelecao = { ...abrir };
+      if (abrir.tipo === "jogo") {
+        const j = jogoPorId(abrir.id);
+        if (j) { jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 }); }
+      } else await abrirFicha(abrir.id);
+    }
+  }
 });
 
 // ---------- entrada / login (padrão existente) ----------

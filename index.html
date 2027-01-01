@@ -743,6 +743,50 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
 .confirmacao-aviso.perigo{color:var(--hub-vermelho);font-weight:700}
 #hub-modal .btn-primario.perigo{background:var(--hub-vermelho);border-color:var(--hub-vermelho);color:#1d0f0f}
 #hub-modal .btn:focus-visible,#hub-modal .btn-primario:focus-visible{outline:2px solid var(--hub-ouro);outline-offset:2px}
+
+/* ===== Windows: lista, foco, recortado, renomear (01/01/2027) ===== */
+.controles-visao{display:inline-flex;gap:6px;flex:none}
+.controles-visao button{min-height:40px;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:700;
+  border:1px solid var(--hub-borda);background:var(--hub-card);color:var(--hub-sec)}
+.controles-visao button[aria-pressed=true]{background:rgba(217,164,65,.18);color:#f0c66d;border-color:#e0a83e}
+.filtros-compactos{align-items:center}
+.filtros-compactos select{flex:0 1 220px}
+.exp-data,.exp-sistema{display:none}
+.exp-item.exp-focado{outline:2px solid #f0c66d;outline-offset:2px}
+.exp-item.exp-recortado{opacity:.45}
+.exp-item.exp-recortado .exp-nome{text-decoration:line-through dotted}
+#app input.exp-renomear{width:100%;max-width:100%;margin-top:8px;padding:7px 9px;border-radius:8px;
+  border:1px solid #e0a83e;background:#14161c;color:var(--hub-texto,#e8e4d8);
+  font-size:14px;font-weight:650;text-align:center}
+.arrasto-contagem{position:fixed;left:-200px;top:0;z-index:130;padding:8px 14px;border-radius:10px;
+  background:#1d212b;color:#f0c66d;border:1px solid #e0a83e;font-weight:800;pointer-events:none}
+/* modo lista: linhas com icone pequeno, nome, sistema, detalhe e data */
+.grade-explorador.grade-lista{display:flex;flex-direction:column;gap:2px;min-height:0}
+.grade-lista .exp-item{flex-direction:row;align-items:center;text-align:left;gap:14px;
+  padding:7px 12px;border-radius:10px;width:100%}
+.grade-lista .exp-selecionar{position:static;margin:0;flex:none}
+.grade-lista .exp-menu-btn{position:static;order:99;flex:none;opacity:.55}
+.grade-lista .exp-icone-pasta{width:46px;height:37px}
+.grade-lista .exp-icone-arquivo{width:30px;height:37px}
+.grade-lista .exp-marca-agua{font-size:10px;padding-top:6px}
+.grade-lista .exp-pasta-capa{width:24px;height:17px}
+.grade-lista .exp-selo{font-size:8px;padding:0 5px;right:-6px}
+.grade-lista .exp-arquivo-retrato{width:17px;height:17px;top:6px;border-width:1px}
+.grade-lista .exp-arquivo-inicial{width:16px;height:16px;top:7px;font-size:10px}
+.grade-lista .exp-arquivo-linhas{display:none}
+.grade-lista .exp-nome{flex:1 1 180px;min-width:0;margin-top:0;font-size:14.5px;
+  display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.grade-lista .exp-meta{flex:0 1 230px;min-width:0;margin-top:0;white-space:nowrap;
+  text-overflow:ellipsis;overflow:hidden}
+.grade-lista .exp-data,.grade-lista .exp-sistema{display:block;flex:0 0 auto}
+.grade-lista .exp-data{color:var(--hub-sec)}
+#app .grade-lista input.exp-renomear{flex:1 1 180px;margin-top:0;text-align:left}
+@media(max-width:640px){
+  .grade-lista .exp-item{gap:9px;padding:7px 8px}
+  .grade-lista .exp-meta{flex-basis:110px}
+  .grade-lista .exp-sistema{display:none}
+  .controles-visao button{padding:8px 10px}
+}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -838,4 +882,4 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-ctrl-a-v10"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-windows-3blocos-v11"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
