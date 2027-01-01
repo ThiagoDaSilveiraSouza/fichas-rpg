@@ -708,6 +708,13 @@ body.arrastando-ficha .zona-sem-jogo{display:block}
 #barra-selecao button{min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(217,164,65,.4);
   background:rgba(217,164,65,.12);color:#f0c66d;font-weight:700;cursor:pointer}
 #barra-selecao button.perigo{color:#e06c5c;border-color:rgba(224,108,92,.5);background:rgba(224,108,92,.1)}
+/* selecao multipla de jogos (mesmo padrao das fichas) */
+.exp-item.exp-selecionado{background:rgba(217,164,65,.16)!important;border-color:#e0a83e!important;
+  box-shadow:0 0 0 2px rgba(224,168,62,.55)}
+.exp-selecionar{display:flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;margin:-6px 0 0 -6px}
+#barra-selecao .barra-grupo{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+#barra-selecao .barra-separador{width:1px;align-self:stretch;background:rgba(217,164,65,.4)}
+.selecao-barra button:disabled{opacity:.55}
 #toast.com-acao{pointer-events:auto}
 .toast-desfazer{margin-left:6px;min-height:36px;padding:6px 14px;border-radius:9px;cursor:pointer;
   border:1px solid #e0a83e;background:rgba(217,164,65,.18);color:#f0c66d;font-weight:800}
@@ -807,4 +814,4 @@ body.arrastando-ficha .zona-sem-jogo{display:block}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-contexto-v5"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-selecao-jogos-v6"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

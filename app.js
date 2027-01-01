@@ -27,6 +27,7 @@ let estado = { jogos: [], fichas: [], convites: [], compartilhados: [] };
 let vista = "geral", jogoAberto = null, fichaAberta = null, abaFicha = "ficha", modoLista = false;
 const filtros = { busca: "", sistema: "", ordem: "atividade", jogo: "" };
 const fichasSelecionadas = new Set();
+const jogosSelecionados = new Set(); // selecao separada por tipo (jogos x fichas)
 let rolagemQtd = 1, rolagemMod = 0;
 const PASTAS_JOURNAL = ["NPCs", "Locais", "Itens", "Anotações"];
 const PERICIA_ATRIBUTO = { "Acrobacia":"destreza","Adestrar Animais":"sabedoria","Arcanismo":"inteligencia","Atletismo":"forca",
@@ -262,10 +263,11 @@ function iconeArquivo(f) {
 function menuExplorador(nome, tipo, id) {
   return `<button type="button" class="exp-menu-btn" data-menu-explorador="${tipo}:${esc(id)}" aria-haspopup="menu" aria-label="Ações de ${esc(nome)}">⋯</button>`;
 }
-function cardJogo(j, compartilhado) {
+function cardJogo(j, compartilhado, comSelecao) {
   const qtd = compartilhado ? (j.participantes || 1) : fichasDoJogo(j.id).length;
   const sis = sistemaPorId(sistemaIdDe(j.sistemaId || j.sistema));
-  return `<article class="exp-item exp-pasta" data-abrir-jogo="${esc(j.id)}" data-ctx-tipo="${compartilhado ? "compartilhado" : "jogo"}" data-ctx-id="${esc(j.id)}"${compartilhado ? "" : ` data-soltar-jogo="${esc(j.id)}"`} tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)} — botão direito para opções${compartilhado ? "" : ", solte uma ficha aqui para mover"}">
+  return `<article class="exp-item exp-pasta${jogosSelecionados.has(j.id) ? " exp-selecionado" : ""}" data-abrir-jogo="${esc(j.id)}" data-ctx-tipo="${compartilhado ? "compartilhado" : "jogo"}" data-ctx-id="${esc(j.id)}"${compartilhado ? "" : ` data-soltar-jogo="${esc(j.id)}"`} tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)} — botão direito para opções${compartilhado ? "" : ", solte uma ficha aqui para mover"}">
+    ${comSelecao && !compartilhado ? `<label class="exp-selecionar" title="Selecionar jogo"><input type="checkbox" data-selecionar-jogo="${esc(j.id)}"${jogosSelecionados.has(j.id) ? " checked" : ""} aria-label="Selecionar jogo ${esc(j.nome)}"></label>` : ""}
     ${compartilhado ? "" : menuExplorador(j.nome, "jogo", j.id)}
     ${iconePasta(j)}
     <div class="exp-nome">${esc(j.nome)}</div>
@@ -275,7 +277,7 @@ function cardJogo(j, compartilhado) {
 }
 function cardFicha(f, comSelecao) {
   const j = jogoPorId(f.jogoId);
-  return `<article class="exp-item exp-arquivo" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}" draggable="true" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)} — arraste para uma pasta ou use o botão direito">
+  return `<article class="exp-item exp-arquivo${fichasSelecionadas.has(f.id) ? " exp-selecionado" : ""}" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}" draggable="true" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)} — arraste para uma pasta ou use o botão direito">
     ${comSelecao ? `<label class="exp-selecionar" title="Selecionar ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}"${fichasSelecionadas.has(f.id) ? " checked" : ""} aria-label="Selecionar ${esc(f.nome)}"></label>` : ""}
     ${menuExplorador(f.nome, "ficha", f.id)}
     ${iconeArquivo(f)}
@@ -558,8 +560,10 @@ function telaGeral() {
         <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
+      ${jogos.length ? `<div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
+        <span class="muted" id="selecao-jogos-contagem"></span></div>` : ""}
       <div class="zona-sem-jogo" data-soltar-sem-jogo aria-hidden="true">📄 Solte aqui para deixar a ficha sem jogo</div>
-      ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item) : cardFicha(x.item)).join("")}</div>`
+      ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item, false, true) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
     <section><h2 class="hub-h2">Personagens recentes</h2>
       ${recentes.length ? `<div class="grade grade-explorador">${recentes.map(f => cardFicha(f)).join("")}</div>`
@@ -570,7 +574,11 @@ function telaJogos() {
   return `<header class="hub-topo"><div><h1>Meus jogos</h1><p class="muted">Cada jogo é um diretório de personagens.</p></div>
     <div class="hub-acoes"><button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button></div></header>
     ${barraFiltros(false)}
-    ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j)).join("")}</div>`
+    <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
+      <button type="button" id="arquivar-jogos-selecionados" disabled>Arquivar selecionados</button>
+      <button type="button" id="excluir-jogos-selecionados" disabled>Excluir selecionados</button>
+      <span class="muted" id="selecao-jogos-contagem"></span></div>
+    ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j, false, true)).join("")}</div>`
       : vazio("Nenhum jogo encontrado", "Ajuste a busca ou crie um novo jogo.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}`;
 }
 function telaCompartilhados() {
@@ -1207,6 +1215,24 @@ function renderConteudo(manterFocoBusca) {
   atualizarSelecao();
 }
 function atualizarSelecao() {
+  // poda selecoes de itens que nao existem mais (excluidos/arquivados)
+  const idsJogos = new Set(jogosAtivos().map(j => j.id));
+  [...jogosSelecionados].forEach(id => { if (!idsJogos.has(id)) jogosSelecionados.delete(id); });
+  const nj = jogosSelecionados.size;
+  const btnArqJ = $("arquivar-jogos-selecionados"), btnExcJ = $("excluir-jogos-selecionados");
+  if (btnArqJ) { btnArqJ.disabled = !nj || criando;
+    btnArqJ.textContent = nj ? `Arquivar selecionados (${nj})` : "Arquivar selecionados";
+    btnArqJ.onclick = arquivarJogosSelecionados; }
+  if (btnExcJ) { btnExcJ.disabled = !nj || criando;
+    btnExcJ.textContent = nj ? `Excluir selecionados (${nj})` : "Excluir selecionados";
+    btnExcJ.onclick = excluirJogosSelecionados; }
+  const contJ = $("selecao-jogos-contagem");
+  if (contJ) contJ.textContent = nj ? `${nj} jogo(s) selecionado(s)` : "";
+  const todosJ = $("selecionar-todos-jogos");
+  if (todosJ) { const visiveis = aplicarFiltros(jogosAtivos());
+    todosJ.checked = visiveis.length > 0 && visiveis.every(j => jogosSelecionados.has(j.id));
+    todosJ.onchange = () => { if (todosJ.checked) visiveis.forEach(j => jogosSelecionados.add(j.id));
+      else visiveis.forEach(j => jogosSelecionados.delete(j.id)); renderConteudo(); }; }
   const btn = $("excluir-selecionadas");
   const n = fichasSelecionadas.size;
   if (btn) {
@@ -1223,14 +1249,21 @@ function atualizarSelecao() {
 }
 function atualizarBarraSelecao() {
   let barra = $("barra-selecao");
-  const n = fichasSelecionadas.size;
-  if (!n || fichaAberta) { if (barra) barra.remove(); return; }
+  const n = fichasSelecionadas.size, nj = jogosSelecionados.size;
+  if ((!n && !nj) || fichaAberta) { if (barra) barra.remove(); return; }
   if (!barra) { barra = document.createElement("div"); barra.id = "barra-selecao"; document.body.appendChild(barra); }
-  barra.innerHTML = `<b>${n} selecionada(s)</b>
-    <button type="button" data-acao-selecao="mover">📁 Mover</button>
-    <button type="button" data-acao-selecao="arquivar">Arquivar</button>
-    <button type="button" class="perigo" data-acao-selecao="excluir">Excluir</button>
-    <button type="button" data-acao-selecao="limpar" aria-label="Limpar seleção">✕</button>`;
+  // selecao separada por tipo: jogos e fichas tem acoes proprias, rotuladas
+  barra.innerHTML = `
+    ${nj ? `<span class="barra-grupo"><b>📁 ${nj} jogo(s)</b>
+      <button type="button" data-acao-selecao-jogos="arquivar">Arquivar</button>
+      <button type="button" class="perigo" data-acao-selecao-jogos="excluir">Excluir</button>
+      <button type="button" data-acao-selecao-jogos="limpar" aria-label="Limpar seleção de jogos">✕</button></span>` : ""}
+    ${n && nj ? `<span class="barra-separador" aria-hidden="true"></span>` : ""}
+    ${n ? `<span class="barra-grupo"><b>📄 ${n} ficha(s)</b>
+      <button type="button" data-acao-selecao="mover">📁 Mover</button>
+      <button type="button" data-acao-selecao="arquivar">Arquivar</button>
+      <button type="button" class="perigo" data-acao-selecao="excluir">Excluir</button>
+      <button type="button" data-acao-selecao="limpar" aria-label="Limpar seleção de fichas">✕</button></span>` : ""}`;
 }
 async function recarregar(manter) {
   await carregarEstado();
@@ -1553,7 +1586,8 @@ async function importarArquivo(arquivo) {
 }
 async function excluirIdsEmLote(ids) {
   if (DEMO) { const fora = new Set(ids);
-    demoStore.set("fichas", demoStore.get("fichas").filter(x => !fora.has(x.id))); return ids.length; }
+    demoStore.set("fichas", demoStore.get("fichas").filter(x => !fora.has(x.id)));
+    demoStore.set("jogos", demoStore.get("jogos").filter(x => !fora.has(x.id))); return ids.length; }
   const boundary = "fichas_rpg_" + Date.now();
   const corpo = ids.map((id, i) =>
     `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <item${i}>\r\n\r\n` +
@@ -1564,7 +1598,7 @@ async function excluirIdsEmLote(ids) {
   const texto = await r.text();
   if (!r.ok) throw new Error("batch do Drive → " + r.status);
   const ok = (texto.match(/HTTP\/1\.1 2\d\d/g) || []).length;
-  if (ok < ids.length) throw new Error(`só ${ok} de ${ids.length} fichas foram para a lixeira`);
+  if (ok < ids.length) throw new Error(`só ${ok} de ${ids.length} itens foram para a lixeira`);
   return ok;
 }
 async function excluirSelecionadas() {
@@ -1576,6 +1610,31 @@ async function excluirSelecionadas() {
     status(`${n} ficha(s) excluída(s).`); await recarregar(true);
   } catch (e) { status("Não consegui excluir em lote: " + e.message); }
   finally { criando = false; pararLoading(); }
+}
+function arquivarJogosSelecionados() {
+  const jogos = [...jogosSelecionados].map(id => jogoPorId(id)).filter(j => j && !j.arquivado);
+  if (!jogos.length) return;
+  jogos.forEach(j => j.arquivado = true);
+  jogosSelecionados.clear(); salvarMeta(); renderConteudo();
+  status(`${jogos.length} jogo(s) arquivado(s). As fichas deles saem da biblioteca junto; restaure em Arquivados.`);
+}
+async function excluirJogosSelecionados() {
+  const jogos = [...jogosSelecionados].map(id => jogoPorId(id)).filter(Boolean);
+  if (!jogos.length || criando) return;
+  const fichas = jogos.flatMap(j => fichasDoJogo(j.id));
+  const nomes = jogos.map(j => j.nome);
+  const lista = nomes.length <= 8 ? nomes.join(", ") : nomes.slice(0, 8).join(", ") + ` e mais ${nomes.length - 8}`;
+  if (!confirm(`Excluir ${jogos.length} jogo(s) de uma vez${fichas.length ? ` e suas ${fichas.length} ficha(s) no total` : ""}?${DEMO ? "" : " Tudo vai para a lixeira da sua conta Google."} Prefira arquivar se quiser voltar atrás.\n\n${lista}`)) return;
+  criando = true; loading("Excluindo jogos…");
+  try {
+    await excluirIdsEmLote([...fichas.map(f => f.id), ...jogos.map(j => j.id)]);
+    fichas.forEach(f => fichasSelecionadas.delete(f.id));
+    jogosSelecionados.clear();
+    if (jogoAberto && jogos.some(j => j.id === jogoAberto.id)) jogoAberto = null;
+    status(`${jogos.length} jogo(s) excluído(s)${fichas.length ? ` com ${fichas.length} ficha(s)` : ""}.`);
+    await recarregar(true);
+  } catch (e) { status("Não consegui excluir os jogos em lote: " + e.message); }
+  finally { criando = false; pararLoading(); atualizarSelecao(); }
 }
 async function excluirRegistro(tipo, id) {
   if (DEMO) demoStore.set(tipo + "s", demoStore.get(tipo + "s").filter(x => x.id !== id));
@@ -1616,6 +1675,7 @@ function opcoesMenuContexto(tipo, id) {
       ${tipo === "compartilhado" ? `<div class="ctx-rotulo">Compartilhado com você — arquivar/excluir é do proprietário.</div>` : `
       <button type="button" role="menuitem" data-editar-jogo="${esc(j.id)}">Editar</button>
       <button type="button" role="menuitem" data-novo-personagem="${esc(j.id)}">Novo personagem aqui</button>
+      <button type="button" role="menuitem" data-selecionar-jogo-menu="${esc(j.id)}">${jogosSelecionados.has(j.id) ? "Desmarcar seleção" : "Selecionar"}</button>
       <div class="ctx-sep"></div>
       <button type="button" role="menuitem" data-arquivar-jogo="${esc(j.id)}">${j.arquivado ? "Desarquivar" : "Arquivar"}</button>
       <button type="button" role="menuitem" class="perigo" data-excluir-jogo="${esc(j.id)}">Excluir${qtd ? ` (e ${qtd} ficha(s))` : ""}</button>`}`;
@@ -1687,7 +1747,7 @@ let toqueLongo = null;
 document.addEventListener("pointerdown", e => {
   if (e.pointerType === "mouse") return;
   const item = e.target.closest("[data-ctx-tipo]");
-  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha],input,button:not([data-ctx-tipo])")) return;
+  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha],[data-selecionar-jogo],input,button:not([data-ctx-tipo])")) return;
   const x0 = e.clientX, y0 = e.clientY;
   toqueLongo = { item, x0, y0, timer: setTimeout(() => {
     toqueLongo = null;
@@ -1711,7 +1771,7 @@ window.addEventListener("resize", fecharMenuContexto);
 let fichaArrastadaId = null;
 document.addEventListener("dragstart", e => {
   const item = e.target.closest(".exp-arquivo[data-ctx-id]");
-  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha]")) { e.preventDefault(); return; }
+  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha],[data-selecionar-jogo]")) { e.preventDefault(); return; }
   fichaArrastadaId = item.dataset.ctxId;
   item.classList.add("arrastando");
   document.body.classList.add("arrastando-ficha");
@@ -1784,6 +1844,20 @@ document.addEventListener("click", async e => {
     if (fichasSelecionadas.has(id)) fichasSelecionadas.delete(id); else fichasSelecionadas.add(id);
     fecharMenuContexto(); atualizarSelecao(); renderConteudo();
     if (fichasSelecionadas.size) status(`${fichasSelecionadas.size} ficha(s) selecionada(s). Use a barra embaixo para mover, arquivar ou excluir.`);
+    return;
+  }
+  if (el = alvo("[data-selecionar-jogo-menu]")) {
+    const id = el.dataset.selecionarJogoMenu;
+    if (jogosSelecionados.has(id)) jogosSelecionados.delete(id); else jogosSelecionados.add(id);
+    fecharMenuContexto(); renderConteudo();
+    if (jogosSelecionados.size) status(`${jogosSelecionados.size} jogo(s) selecionado(s). Use a barra embaixo para arquivar ou excluir.`);
+    return;
+  }
+  if (el = alvo("[data-acao-selecao-jogos]")) {
+    const acao = el.dataset.acaoSelecaoJogos;
+    if (acao === "limpar") { jogosSelecionados.clear(); renderConteudo(); return; }
+    if (acao === "arquivar") { arquivarJogosSelecionados(); return; }
+    if (acao === "excluir") { await excluirJogosSelecionados(); return; }
     return;
   }
   if (el = alvo("[data-acao-selecao]")) {
@@ -1911,7 +1985,9 @@ document.addEventListener("click", async e => {
     if (!confirm(`Excluir o jogo “${j.nome}”${qtd ? ` e suas ${qtd} ficha(s)` : ""}?${DEMO ? "" : " Vai para a lixeira do Google."} Prefira arquivar se quiser voltar atrás.`)) return;
     loading("Excluindo jogo…");
     try { for (const f of fichasDoJogo(j.id)) await excluirRegistro("ficha", f.id);
-      await excluirRegistro("jogo", j.id); jogoAberto = null; status("Jogo excluído."); await recarregar();
+      await excluirRegistro("jogo", j.id); jogosSelecionados.delete(j.id);
+      fichasDoJogo(j.id).forEach(f => fichasSelecionadas.delete(f.id));
+      jogoAberto = null; status("Jogo excluído."); await recarregar();
     } catch (err) { status("Não consegui excluir: " + err.message); } finally { pararLoading(); } return; }
   if (el = alvo("[data-restaurar]")) { const [tipo, id] = el.dataset.restaurar.split(":");
     const item = tipo === "jogo" ? jogoPorId(id) : estado.fichas.find(f => f.id === id);
@@ -1975,14 +2051,24 @@ document.addEventListener("click", async e => {
     coletarFormFicha();
     abaFicha = el.dataset.aba; return renderConteudo(); }
   if (alvo("[data-voltar-jogos]")) { jogoAberto = null; vista = "jogos"; return renderConteudo(); }
-  if (el = alvo("[data-selecionar-ficha]")) return;
+  if (el = alvo("[data-selecionar-ficha],[data-selecionar-jogo]")) return;
   if (el = alvo("[data-abrir-ficha]")) return abrirFicha(el.dataset.abrirFicha);
   if (el = alvo("[data-abrir-jogo]")) { const j = jogoPorId(el.dataset.abrirJogo);
     if (j) { jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 }); } return; }
 });
 document.addEventListener("change", e => {
+  const caixaJogo = e.target.closest("[data-selecionar-jogo]");
+  if (caixaJogo) {
+    if (caixaJogo.checked) jogosSelecionados.add(caixaJogo.dataset.selecionarJogo);
+    else jogosSelecionados.delete(caixaJogo.dataset.selecionarJogo);
+    const item = caixaJogo.closest(".exp-item");
+    if (item) item.classList.toggle("exp-selecionado", caixaJogo.checked);
+    atualizarSelecao(); return;
+  }
   const caixa = e.target.closest("[data-selecionar-ficha]"); if (!caixa) return;
   if (caixa.checked) fichasSelecionadas.add(caixa.dataset.selecionarFicha); else fichasSelecionadas.delete(caixa.dataset.selecionarFicha);
+  const itemFicha = caixa.closest(".exp-item");
+  if (itemFicha) itemFicha.classList.toggle("exp-selecionado", caixa.checked);
   atualizarSelecao();
 });
 document.addEventListener("keydown", e => {
