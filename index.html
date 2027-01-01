@@ -787,6 +787,26 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
   .grade-lista .exp-sistema{display:none}
   .controles-visao button{padding:8px 10px}
 }
+/* contraste modais/listas tema escuro (01/01/2027): a regra global li da
+   landing clara vazava para o app/modal escuro, barra clara texto claro */
+#app li,#hub-modal li{background:var(--hub-card);border:1px solid var(--hub-borda);
+  color:var(--hub-texto);border-radius:10px}
+#app li:hover,#hub-modal li:hover{transform:none;background:#262c38;border-color:var(--hub-ouro)}
+#hub-modal p{color:var(--hub-texto)}
+#hub-modal label,#hub-modal .campo span{color:var(--hub-texto)}
+#hub-modal select option{background:var(--hub-card);color:var(--hub-texto)}
+#hub-modal .confirmacao-lista{background:var(--hub-bg);border:1px solid var(--hub-borda);
+  max-height:240px;overflow-y:auto;padding:8px}
+#hub-modal .confirmacao-lista li{background:var(--hub-card);color:var(--hub-texto);
+  border:1px solid var(--hub-borda);border-radius:8px;padding:8px 12px;margin:0 0 6px;
+  font-weight:650;overflow-wrap:anywhere}
+#hub-modal .confirmacao-lista li:last-child{margin-bottom:0}
+#hub-modal .confirmacao-lista li:hover{background:#262c38}
+#hub-modal .confirmacao-lista li.muted{color:var(--hub-sec)}
+#hub-modal .sistema-opcao{color:var(--hub-texto)}
+#hub-modal .sistema-opcao:hover{border-color:var(--hub-ouro);background:#262c38}
+#hub-modal .sistema-opcao:has(input:checked){background:rgba(217,164,65,.14);color:var(--hub-texto)}
+#app .historico-rolagens li,#app .journal-notas li,#app .doca-pendencias li{color:var(--hub-texto)}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -882,4 +902,4 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-windows-3blocos-v11"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-contraste-modais-v12"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
