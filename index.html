@@ -624,6 +624,46 @@ body.app-aberto .hub-main{max-width:none;min-width:0}
   .exp-nome{font-size:13px}
   .exp-menu-btn{width:36px;height:36px}
 }
+
+/* ===== barras de botoes sem sobreposicao (01/01/2027) ===== */
+/* causa-raiz: #app input{width:100%} vencia as regras de checkbox/radio,
+   esticando a caixinha e empurrando/sobrepondo o texto e o botao vizinho */
+#app input[type=checkbox],#app input[type=radio],
+#hub-modal input[type=checkbox],#hub-modal input[type=radio]{
+  width:20px;height:20px;min-width:20px;flex:none;padding:0;margin:0;cursor:pointer}
+#app .exp-selecionar input[type=checkbox]{width:19px;height:19px;min-width:19px}
+#app .sistema-opcao input[type=radio]{width:20px;height:20px;min-width:20px}
+/* toda barra de acoes quebra linha em vez de sobrepor/estourar */
+.selecao-barra,.hub-acoes,.hub-topo,.filtros,.convite,.acoes-card,.etapa-acoes,
+.mesa-cenas,.chat-dados,.faixa-combate,.token-rapida,.ficha-hero{
+  display:flex;flex-wrap:wrap;min-width:0;max-width:100%}
+.selecao-barra{align-items:center;gap:10px 14px}
+.selecao-barra label{display:inline-flex;align-items:center;gap:8px;flex:0 1 auto;
+  min-width:0;white-space:nowrap;cursor:pointer}
+.selecao-barra button,.hub-acoes button,.acoes-card button,.etapa-acoes button,
+.convite button,.mesa-cenas button,.chat-dados button,.faixa-combate button{
+  flex:0 1 auto;min-width:min-content;max-width:100%;
+  white-space:normal;overflow-wrap:break-word;text-align:center;line-height:1.25}
+.selecao-barra #selecao-contagem{flex:0 1 auto;min-width:0}
+.hub-topo>*{min-width:0;max-width:100%}
+.hub-acoes{align-items:center}
+.filtros input,.filtros select{flex:1 1 160px;min-width:min(160px,100%)}
+.convite>*{min-width:0;max-width:100%}
+.convite>div:last-child{display:flex;flex-wrap:wrap;gap:8px}
+.lateral-abas{min-width:0}
+.lateral-abas button{flex:1 1 0;min-width:0;overflow-wrap:break-word}
+.modo-rolagem{display:inline-flex;flex-wrap:wrap;justify-content:center;max-width:100%}
+.modo-rolagem button{flex:0 1 auto;min-width:min-content;white-space:normal}
+.token-rapida{width:max-content;max-width:calc(100% - 16px)}
+.chat-form{min-width:0;max-width:100%}
+.chat-form button{flex:0 1 auto;min-width:min-content;max-width:100%}
+@media(max-width:599px){
+  .selecao-barra{gap:8px 10px}
+  .hub-acoes{width:100%}
+  .hub-acoes button{flex:1 1 auto}
+  .etapa-acoes button{flex:1 1 auto}
+  .modo-rolagem{border-radius:16px}
+}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -719,4 +759,4 @@ body.app-aberto .hub-main{max-width:none;min-width:0}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-explorador-v3"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-barras-v4"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
