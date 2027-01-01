@@ -588,6 +588,26 @@ function coletarFormFicha() {
   const espacos = espacosLista(fichaAberta.dados);
   form.querySelectorAll("[data-espaco]").forEach(inp => { const [i,k] = inp.dataset.espaco.split(":"); espacos[i][k] = inp.value; });
   if (form.querySelector("[data-espaco]") || abaFicha === "magias") fichaAberta.dados.espacos_json = JSON.stringify(espacos);
+  // configuracoes da ficha (aba Configuracoes / seletor de metodo)
+  const cfg = configFicha(fichaAberta);
+  let cfgMudou = false;
+  form.querySelectorAll("[data-cfg]").forEach(inp => {
+    const k = inp.dataset.cfg;
+    const v = inp.type === "checkbox" ? inp.checked : inp.value;
+    if (cfg[k] !== v) { cfg[k] = v; cfgMudou = true; }
+    delete fichaAberta.dados["cfg_" + k];
+  });
+  if (cfgMudou) fichaAberta.dados.config_json = JSON.stringify(cfg);
+  const linhasClasse = form.querySelectorAll("[data-classe-linha]");
+  if (linhasClasse.length) {
+    const classes = [];
+    linhasClasse.forEach(linha => {
+      const classe = linha.querySelector("[data-classe-nome]").value;
+      const nivel = Math.min(20, Math.max(1, parseInt(linha.querySelector("[data-classe-nivel]").value) || 1));
+      if (classe) classes.push({ classe, nivel, dado: DADO_VIDA_CLASSE[classe] || 8 });
+    });
+    if (classes.length) fichaAberta.dados.classes_json = JSON.stringify(classes);
+  }
 }
 
 // ---------- telas ----------
@@ -1053,7 +1073,7 @@ function modalNovaTabela(j) {
 }
 
 // ---------- ficha (réplica da ficha do espaço Muse) ----------
-const ABAS = [["ficha","Ficha"],["magias","Magias"],["mochila","Mochila"],["notas","Notas"]];
+const ABAS = [["ficha","Ficha"],["magias","Magias"],["mochila","Mochila"],["notas","Notas"],["log","Log"],["config","Configurações"]];
 const COR_CLASSE = {"Bárbaro":"#b3543f","Bardo":"#c9862b","Bruxo":"#4f7a5e","Clérigo":"#c69a54","Druida":"#65b987","Feiticeiro":"#e07a5f","Guerreiro":"#8d6e63","Ladino":"#6a9dd8","Mago":"#4a6fa5","Monge":"#7fb5b5","Paladino":"#d4af37","Patrulheiro":"#5a9367"};
 const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]];
 const mod = v => { const m = Math.floor(((parseInt(v) || 10) - 10) / 2); return (m >= 0 ? "+" : "") + m; };
@@ -1095,6 +1115,7 @@ function itensGuiaFicha(f) {
     itens.push(["magias","magias_preparadas","Magias preparadas/conhecidas", !!(d.magias_preparadas || d.magias_conhecidas || d.truques)]);
   }
   itens.push(["notas","historia","História do personagem", !!d.historia]);
+  pendenciasConfig(f).forEach(p => itens.push([p.aba, p.campo, "⚠ " + p.texto, false]));
   return itens.map(([aba,campoP,texto,ok]) => ({ aba, campo: campoP, texto, ok }));
 }
 function pendenciasFicha(f) { return itensGuiaFicha(f).filter(i => !i.ok).map(i => [i.aba, i.campo, i.texto]); }
@@ -1146,7 +1167,8 @@ function telaFicha(f) {
             data-macro-rolar="1d20${fmtMod(modNum(v)+(salva?prof:0))}" data-macro-rotulo="${esc(f.nome+" · Resistência "+rotulo)}"
             data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar resistência de ${rotulo}">${fmtMod(modNum(v)+(salva?prof:0))}</button></span></div>`;}).join("")}</div>
       <div class="ficha-resumo-linha"><span>Bônus de proficiência</span><b>${fmtMod(prof)}</b></div>
-      <div class="ficha-resumo-linha"><span>Percepção passiva</span><b id="percepcao-passiva">${10+modNum(d.atributo_sabedoria)+(d["pericia_Perceção"]==="sim"?prof:0)}</b></div>`)}
+      <div class="ficha-resumo-linha"><span>Percepção passiva</span><b id="percepcao-passiva">${10+modNum(d.atributo_sabedoria)+(d["pericia_Perceção"]==="sim"?prof:0)}</b></div>
+      ${metodoAtributosHtml(f)}`)}
     </div>
     <div class="ficha-coluna">
     ${painel("Perícias", `<div class="pericias-lista">
@@ -1157,7 +1179,7 @@ function telaFicha(f) {
         <span>${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span>
         <button type="button" class="pericia-total" data-pericia-total="${esc(p)}" data-macro-rolar="1d20${fmtMod(total)}"
           data-macro-rotulo="${esc(f.nome+" · "+p)}" data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar ${p}">${fmtMod(total)}</button></div>`;}).join("")}
-      </div><p class="muted">Bolinha cheia = proficiente. Toque no número para rolar a perícia.</p>`)}
+      </div><p class="muted">Bolinha cheia = proficiente. Toque no número para rolar a perícia.</p>${avisoPericiasHtml(f)}`)}
     ${painel("Talentos", `<div class="campos">${campoFicha(d,"talentos","Talentos","textarea")}</div>`)}
     </div>
     <div class="ficha-coluna">
@@ -1224,13 +1246,19 @@ function telaFicha(f) {
       </div><p class="muted">Total equivalente: <b>${totalPO.toFixed(2).replace(".",",")} PO</b></p>
       <div class="campos">${campoFicha(d,"dinheiro","Dinheiro (anotação livre)")}${campoFicha(d,"peso","Peso carregado (anotação)")}${campoFicha(d,"capacidade_carga","Capacidade de carga")}</div>`)}
     ${painel("Itens", `<div class="lista-estruturada" id="lista-itens">
-      ${itens.map((it,i)=>`<div class="linha-item">
+      ${itens.map((it,i)=>`<div class="linha-item linha-item-completa">
         <input data-item="${i}:nome" value="${esc(it.nome||"")}" placeholder="Item" aria-label="Nome do item">
-        <input data-item="${i}:qtd" type="number" min="0" value="${esc(it.qtd??1)}" aria-label="Quantidade">
+        <input data-item="${i}:qtd" type="number" min="0" value="${esc(it.qtd??1)}" aria-label="Quantidade" title="Quantidade">
         <input data-item="${i}:peso" type="number" step="0.1" min="0" value="${esc(it.peso??"")}" placeholder="Peso" aria-label="Peso">
-        <button type="button" class="btn btn-mini perigo" data-remover-item="${i}" aria-label="Remover item">✕</button></div>`).join("") || '<p class="muted">Mochila vazia.</p>'}
+        <button type="button" class="btn btn-mini perigo" data-remover-item="${i}" aria-label="Remover item">✕</button>
+        <input data-item="${i}:observacao" value="${esc(it.observacao||"")}" placeholder="Observação" aria-label="Observação do item">
+        <input data-item="${i}:origem" value="${esc(it.origem||"")}" placeholder="Origem (onde conseguiu)" aria-label="Origem do item">
+        <select data-item="${i}:pago" aria-label="Foi pago?"><option value=""${!it.pago?" selected":""}>Pago?</option><option value="sim"${it.pago==="sim"?" selected":""}>Pago</option><option value="nao"${it.pago==="nao"?" selected":""}>Não pago</option></select>
+        <input data-item="${i}:valor_pago" type="number" step="0.01" min="0" value="${esc(it.valor_pago??"")}" placeholder="Valor pago (PO)" aria-label="Valor pago em PO">
+        <input data-item="${i}:data_aquisicao" type="date" value="${esc(it.data_aquisicao||"")}" aria-label="Data de aquisição" title="Data de aquisição"></div>`).join("") || '<p class="muted">Mochila vazia.</p>'}
       </div><button type="button" class="btn btn-mini" data-adicionar-item>+ Adicionar item</button>
       <p class="muted">Peso dos itens: <b>${pesoTotal.toFixed(1).replace(".",",")}</b></p>`)}
+    ${painel("Lojinha e equipamento inicial", lojinhaHtml(f))}
     ${painel("Equipamento", `<div class="campos">
       ${campoFicha(d,"armas","Armas","textarea")}${campoFicha(d,"armaduras","Armaduras e escudo","textarea")}
       ${campoFicha(d,"equipamentos","Equipamentos","textarea")}${campoFicha(d,"itens","Itens especiais","textarea")}</div>`)}
@@ -1243,7 +1271,8 @@ function telaFicha(f) {
       ${campoFicha(d,"vinculos","Vínculos","textarea")}${campoFicha(d,"defeitos","Defeitos","textarea")}</div>`)}
     ${painel("Anotações", `<div class="campos">${campoFicha(d,"anotacoes","Anotações pessoais","textarea")}</div>`)}
   </div>`;
-  const paineis = { ficha: abaFichaHtml, magias: abaMagias, mochila: abaMochila, notas: abaNotas };
+  const paineis = { ficha: abaFichaHtml, magias: abaMagias, mochila: abaMochila, notas: abaNotas,
+    log: abaLogHtml(f), config: abaConfigHtml(f) };
   return `${j ? `<button type="button" class="btn voltar" data-abrir-jogo="${esc(f.jogoId)}">← ${esc(j.nome)}</button>` : `<button type="button" class="btn voltar" data-voltar-biblioteca>← Biblioteca</button>`}
   <header class="ficha-hero" style="--cor-classe:${cor}">
     <button type="button" class="ficha-hero-retrato" data-editar-retrato title="Clique para adicionar ou trocar a imagem do personagem" aria-label="Editar retrato do personagem">${d.retrato?`<img src="${esc(d.retrato)}" alt="">`:`<span>${esc((f.nome||"?").trim().charAt(0).toUpperCase())}</span>`}<span class="retrato-editar">✎ imagem</span></button>
@@ -1500,6 +1529,14 @@ function modalPersonagem(jogoIdFixo) {
     <label class="campo"><span>Espécie</span><select name="raca" required>${opcoesEspecies("")}</select></label>
     <label class="campo"><span>Classe</span><select name="classe" required><option value="">Selecione a classe</option>${opcoesClasses()}</select></label>
     <label class="campo"><span>Nível</span><input name="nivel" type="number" min="1" max="20" value="1"></label>
+    <label class="campo"><span>Método de atributos</span><select name="metodo_atributos">
+      <option value="livre">Livre (preencher na ficha)</option><option value="rolagem">Rolagem 4d6 (descarta o menor)</option>
+      <option value="compra">Compra de pontos (27)</option></select></label>
+    <label class="campo"><span>PV inicial</span><select name="pv_inicial">
+      <option value="manual">Manual</option><option value="calculado">Calculado (dado máximo + Constituição)</option></select></label>
+    <label class="campo"><span>Equipamento inicial</span><select name="equipamento_inicial">
+      <option value="livre">Decidir depois</option><option value="kit">Kit pronto</option>
+      <option value="ouro">Ouro inicial (comprar na lojinha)</option></select></label>
     ${jogoFixo ? `<input type="hidden" name="jogoId" value="${esc(jogoFixo.id)}">
       <p class="muted campo largo">Sistema herdado do jogo: <b>${esc(nomeSistema(jogoFixo.sistemaId || jogoFixo.sistema))}</b> · 📁 ${esc(jogoFixo.nome)}</p>`
       : `<label class="campo"><span>Jogo de destino</span><select name="jogoId">${opcoesJogos("", true)}</select></label>`}
@@ -1526,6 +1563,27 @@ async function criarFichaRegistro(dados, dadosExtra, silencioso) {
     jogo_id: jogo ? jogo.id : "", origem_id: dados.origemId || (dadosExtra || {}).origem_id || "",
     criada_em: new Date().toISOString() };
   delete valores.ficha_json;
+  const cfgNova = { ...CONFIG_PADRAO,
+    metodoAtributos: dados.metodo_atributos || (dadosExtra || {}).metodoAtributos || "livre",
+    pvInicial: dados.pv_inicial || "manual",
+    equipamentoInicial: dados.equipamento_inicial || "livre" };
+  if (!(dadosExtra || {}).config_json) valores.config_json = JSON.stringify(cfgNova);
+  valores.classes_json = valores.classes_json || JSON.stringify(
+    valores.classe ? [{ classe: valores.classe, nivel: valores.nivel, dado: DADO_VIDA_CLASSE[valores.classe] || 8 }] : []);
+  const logNovo = [{ em: new Date().toISOString(), tipo: "criacao",
+    texto: `Ficha criada (${valores.classe || "sem classe"}, nível ${valores.nivel}; atributos: ${cfgNova.metodoAtributos}; PV inicial: ${cfgNova.pvInicial}; equipamento: ${cfgNova.equipamentoInicial}).` }];
+  if (cfgNova.equipamentoInicial === "kit" && !valores.itens_json) {
+    const kit = KITS_INICIAIS[0];
+    valores.itens_json = JSON.stringify(kit.itens.map(nome => ({ nome, qtd: 1, peso: "", observacao: "",
+      origem: `Kit inicial: ${kit.nome}`, pago: "nao", valor_pago: "", data_aquisicao: new Date().toISOString().slice(0,10) })));
+    logNovo.unshift({ em: new Date().toISOString(), tipo: "equipamento", texto: `Kit inicial recebido: ${kit.nome} (${kit.itens.length} itens, sem pagamento).` });
+  }
+  if (cfgNova.equipamentoInicial === "ouro" && !valores.moeda_po) {
+    const ouro = OURO_INICIAL_CLASSE[valores.classe] || 50;
+    valores.moeda_po = ouro;
+    logNovo.unshift({ em: new Date().toISOString(), tipo: "equipamento", texto: `Ouro inicial recebido: ${ouro} PO para comprar equipamento na lojinha.` });
+  }
+  if (!valores.log_json) valores.log_json = JSON.stringify(logNovo);
   if (!valores.dado_vida && DADO_VIDA_CLASSE[valores.classe]) valores.dado_vida = valores.nivel + "d" + DADO_VIDA_CLASSE[valores.classe];
   if (!valores.bonus_proficiencia) valores.bonus_proficiencia = 2 + Math.floor((valores.nivel - 1) / 4);
   const item = await criarPlanilha("ficha", dados.nome, [["campo","valor"], ...Object.entries(valores)]);
@@ -1690,9 +1748,24 @@ function ligarAutosave() {
       document.querySelectorAll(".magia-item").forEach(m => m.style.display = m.dataset.magiaNome.includes(q) ? "" : "none");
       return;
     }
+    if (e.target.dataset && e.target.dataset.cfg) return; // config trata no change (log + re-render)
     coletarFormFicha(); atualizarDerivados(); atualizarGuia(); agendarAutosave();
   });
-  form.addEventListener("change", () => { coletarFormFicha(); atualizarDerivados(); atualizarGuia(); agendarAutosave(); });
+  form.addEventListener("change", e => {
+    const cfgAntes = fichaAberta ? JSON.stringify(configFicha(fichaAberta)) : "";
+    coletarFormFicha();
+    if (fichaAberta && e.target.dataset && e.target.dataset.cfg) {
+      const cfgDepois = configFicha(fichaAberta);
+      if (JSON.stringify(cfgDepois) !== cfgAntes) {
+        registrarLog(fichaAberta, "configuracao",
+          `Configuração alterada: atributos=${cfgDepois.metodoAtributos}, limite de perícias=${cfgDepois.limitePericias ? "ligado" : "desligado"}, PV inicial=${cfgDepois.pvInicial}, equipamento=${cfgDepois.equipamentoInicial}, descanso curto=${cfgDepois.descansoCurtoModo}.`);
+        const pend = pendenciasConfig(fichaAberta);
+        if (pend.length) status("Configuração salva. Corrigir: " + pend.map(p => p.texto).join(" "));
+        renderConteudo(); agendarAutosave(); return;
+      }
+    }
+    atualizarDerivados(); atualizarGuia(); agendarAutosave();
+  });
 }
 function atualizarDerivados() {
   if (!fichaAberta) return;
@@ -1707,6 +1780,10 @@ function atualizarDerivados() {
   });
   const pp = $("percepcao-passiva");
   if (pp) pp.textContent = 10 + modNum(d.atributo_sabedoria) + (d["pericia_Perceção"] === "sim" ? prof : 0);
+  const saldo = $("compra-saldo");
+  if (saldo) { const gasto = custoCompra(d); saldo.textContent = `Pontos gastos: ${gasto} de 27 · restantes: ${27 - gasto}`; }
+  const pendEl = $("config-pendencias");
+  if (pendEl) pendEl.innerHTML = pendenciasConfigHtml(fichaAberta);
   const faixa = $("faixa-pv");
   if (faixa) faixa.textContent = `${parseInt(d.pv_atual)||0}/${d.pv_maximo||"—"}${parseInt(d.pv_temporario)?` (+${d.pv_temporario})`:""}`;
 }
@@ -2635,8 +2712,7 @@ document.addEventListener("click", async e => {
   if (alvo("[data-alternar-inspiracao]")) { coletarFormFicha();
     fichaAberta.dados.inspiracao = fichaAberta.dados.inspiracao === "sim" ? "" : "sim";
     agendarAutosave(); return renderConteudo(); }
-  if (alvo("[data-descanso-curto]")) { coletarFormFicha();
-    status("Descanso curto: gaste dados de vida e ajuste os PV na ficha."); agendarAutosave(); return; }
+  if (alvo("[data-descanso-curto]")) { coletarFormFicha(); return modalDescansoCurto(fichaAberta); }
   if (alvo("[data-descanso-longo]")) { coletarFormFicha(); const d = fichaAberta.dados;
     if (d.pv_maximo) d.pv_atual = d.pv_maximo;
     d.pv_temporario = 0; d.morte_sucessos = 0; d.morte_falhas = 0;
@@ -2644,6 +2720,8 @@ document.addEventListener("click", async e => {
     d.espacos_json = JSON.stringify(espacos);
     const totalDados = parseInt(String(d.dado_vida || "").match(/^(\d+)/)?.[1]) || parseInt(d.nivel) || 1;
     d.dados_vida_usados = Math.max(0, (parseInt(d.dados_vida_usados) || 0) - Math.max(1, Math.floor(totalDados / 2)));
+    d.dados_vida_usados_json = "{}";
+    registrarLog(fichaAberta, "descanso", "Descanso longo: PV, espaços de magia e dados de vida restaurados.");
     status("Descanso longo: PV e espaços de magia restaurados."); agendarAutosave(); return renderConteudo(); }
   if (alvo("[data-adicionar-ataque]")) { coletarFormFicha();
     const a = ataquesLista(fichaAberta.dados); a.push({ nome: "", bonus: "", dano: "", tipo: "" });
@@ -2652,10 +2730,12 @@ document.addEventListener("click", async e => {
     const a = ataquesLista(fichaAberta.dados); a.splice(parseInt(el.dataset.removerAtaque), 1);
     fichaAberta.dados.ataques_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
   if (alvo("[data-adicionar-item]")) { coletarFormFicha();
-    const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "" });
+    const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "", observacao: "", origem: "Adicionado manualmente", pago: "", valor_pago: "", data_aquisicao: new Date().toISOString().slice(0,10) });
+    registrarLog(fichaAberta, "equipamento", "Item adicionado manualmente à mochila.");
     fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
   if (el = alvo("[data-remover-item]")) { coletarFormFicha();
-    const a = itensLista(fichaAberta.dados); a.splice(parseInt(el.dataset.removerItem), 1);
+    const a = itensLista(fichaAberta.dados); const removido = a.splice(parseInt(el.dataset.removerItem), 1)[0];
+    if (removido && removido.nome) registrarLog(fichaAberta, "equipamento", `Item removido da mochila: ${removido.nome}.`);
     fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
   if (el = alvo("[data-adicionar-magia]")) { coletarFormFicha(); const d = fichaAberta.dados;
     const nome = el.dataset.adicionarMagia;
@@ -2675,6 +2755,21 @@ document.addEventListener("click", async e => {
     const alvoCampo = campoP && document.querySelector(`[name="${campoP}"]`);
     if (alvoCampo) { alvoCampo.scrollIntoView({ behavior: "smooth", block: "center" }); alvoCampo.focus(); }
     return; }
+  if (alvo("[data-rolar-atributos]")) { coletarFormFicha(); rolarAtributos(fichaAberta); return; }
+  if (alvo("[data-aplicar-rolagem]")) { coletarFormFicha(); aplicarRolagemAtributos(fichaAberta); return; }
+  if (el = alvo("[data-compra-delta]")) { coletarFormFicha();
+    const [k, delta] = el.dataset.compraDelta.split(":"); ajustarCompra(fichaAberta, k, parseInt(delta)); return; }
+  if (alvo("[data-comprar-item]")) { coletarFormFicha(); comprarItemLoja(fichaAberta, true); return; }
+  if (alvo("[data-adicionar-sem-pagar]")) { coletarFormFicha(); comprarItemLoja(fichaAberta, false); return; }
+  if (el = alvo("[data-comprar-kit]")) { coletarFormFicha(); comprarKit(fichaAberta, parseInt(el.dataset.comprarKit)); return; }
+  if (alvo("[data-adicionar-classe]")) { coletarFormFicha();
+    const classes = classesFicha(fichaAberta); classes.push({ classe: "Guerreiro", nivel: 1, dado: 10 });
+    fichaAberta.dados.classes_json = JSON.stringify(classes); agendarAutosave(); return renderConteudo(); }
+  if (el = alvo("[data-remover-classe]")) { coletarFormFicha();
+    const classes = classesFicha(fichaAberta); const fora = classes.splice(parseInt(el.dataset.removerClasse), 1)[0];
+    fichaAberta.dados.classes_json = JSON.stringify(classes);
+    registrarLog(fichaAberta, "configuracao", `Classe removida da ficha: ${fora ? fora.classe : ""}.`);
+    agendarAutosave(); return renderConteudo(); }
   if (el = alvo("[data-aba]")) { // preserva o que foi digitado na aba atual
     coletarFormFicha();
     abaFicha = el.dataset.aba; return renderConteudo(); }
@@ -3133,6 +3228,7 @@ function modalPassarNivel(f) {
       historico.push({ de: nivelAtual, para: novo, ganhoPv: ganho, modo: dados.modo_pv, em: new Date().toISOString() });
       d.historico_niveis = JSON.stringify(historico);
       d.anotacoes = [d.anotacoes, `Subiu para o nível ${novo} (+${ganho} PV, proficiência ${fmtMod(profNova)}).`].filter(Boolean).join("\n");
+      registrarLog(f, "nivel", `Passou para o nível ${novo} (+${ganho} PV, proficiência ${fmtMod(profNova)}, PV por ${dados.modo_pv === "rolagem" ? "rolagem" : "média"}).`);
       registrarDesfazer(`passar ${f.nome} para o nível ${novo}`, () => {
         f.dados = antes; f.nivel = nivelAntes; agendarAutosave(); renderConteudo();
       });
@@ -3157,6 +3253,323 @@ function modalPassarNivel(f) {
   $("nivel-modo-pv").onchange = previa;
   document.querySelector("[name=dado_vida_nivel]").onchange = previa;
   previa();
+}
+
+
+// ---------- pilha 7: configurações, atributos, perícias, lojinha, descanso, log ----------
+// Catálogo parcial e genérico: o app só conhece classes/dado de vida; limites,
+// ouro inicial e preços abaixo são os valores padrão usuais, declarados na tela.
+const CONFIG_PADRAO = { metodoAtributos: "livre", limitePericias: true,
+  pvInicial: "manual", equipamentoInicial: "livre", descansoCurtoModo: "rolagem" };
+const LIMITE_PERICIAS_CLASSE = {"Bárbaro":2,"Bardo":3,"Bruxo":2,"Clérigo":2,"Druida":2,"Feiticeiro":2,
+  "Guerreiro":2,"Ladino":4,"Mago":2,"Monge":2,"Paladino":2,"Patrulheiro":3};
+const OURO_INICIAL_CLASSE = {"Bárbaro":50,"Bardo":125,"Bruxo":100,"Clérigo":125,"Druida":50,"Feiticeiro":75,
+  "Guerreiro":125,"Ladino":100,"Mago":100,"Monge":13,"Paladino":125,"Patrulheiro":125};
+const CUSTO_COMPRA = {8:0,9:1,10:2,11:3,12:4,13:5,14:7,15:9};
+const LOJA_ITENS = [
+  ["Mochila",2],["Saco de dormir",1],["Rações (1 dia)",0.5],["Cantil",0.2],["Corda de cânhamo (15 m)",1],
+  ["Tocha",0.01],["Kit de curandeiro",5],["Ferramentas de ladrão",25],["Símbolo sagrado",5],["Livro de magias",50],
+  ["Adaga",2],["Espada curta",10],["Espada longa",15],["Machado de batalha",10],["Maça",5],["Cajado",0.2],
+  ["Arco curto",25],["Arco longo",50],["Flechas (20)",1],["Armadura de couro",10],["Couro batido",45],
+  ["Camisão de malha",50],["Escudo",10],["Poção de cura",50]];
+const KITS_INICIAIS = [
+  { nome: "Kit do explorador", preco: 10, itens: ["Mochila","Saco de dormir","Rações (10 dias)","Cantil","Corda de cânhamo (15 m)","Tochas (10)"] },
+  { nome: "Kit do estudioso", preco: 40, itens: ["Mochila","Livro de conhecimento","Tinta e pena","Pergaminhos (10 folhas)","Saquinho de areia","Faca pequena"] },
+  { nome: "Kit de sacerdote", preco: 19, itens: ["Mochila","Cobertor","Velas (10)","Caixa de esmolas","Incenso (2 blocos)","Vestimentas"] },
+  { nome: "Kit de ladrão", preco: 16, itens: ["Mochila","Esferas de metal (1.000)","Cordão (3 m)","Sino","Velas (5)","Pé de cabra","Martelo e pitões (10)"] },
+];
+function configFicha(f) {
+  const d = (f && f.dados) || {};
+  return { ...CONFIG_PADRAO, ...jsonSeguro(d.config_json, {}) };
+}
+function logFicha(f) { const l = jsonSeguro(((f || {}).dados || {}).log_json, []); return Array.isArray(l) ? l : []; }
+function registrarLog(f, tipo, texto) {
+  if (!f) return;
+  f.dados = f.dados || {};
+  const log = logFicha(f);
+  log.unshift({ em: new Date().toISOString(), tipo, texto });
+  f.dados.log_json = JSON.stringify(log.slice(0, 200));
+}
+function classesFicha(f) {
+  const d = f.dados || {};
+  const l = jsonSeguro(d.classes_json, null);
+  if (Array.isArray(l) && l.length) return l.map(c => ({ classe: c.classe, nivel: Math.max(1, parseInt(c.nivel) || 1),
+    dado: DADO_VIDA_CLASSE[c.classe] || parseInt(c.dado) || 8 }));
+  const classe = d.classe || f.classe || "";
+  return classe ? [{ classe, nivel: Math.max(1, parseInt(d.nivel) || f.nivel || 1), dado: DADO_VIDA_CLASSE[classe] || 8 }] : [];
+}
+function periciasProficientes(d) { return PERICIAS.filter(p => d["pericia_" + p] === "sim"); }
+function custoCompra(d) {
+  return ATRIBUTOS.reduce((s, [k]) => {
+    const v = parseInt(d["atributo_" + k]);
+    return s + (CUSTO_COMPRA[v] !== undefined ? CUSTO_COMPRA[v] : 0);
+  }, 0);
+}
+function pendenciasConfig(f) {
+  const d = f.dados || {}, cfg = configFicha(f), classe = d.classe || f.classe || "";
+  const pend = [];
+  if (cfg.metodoAtributos === "compra") {
+    const fora = ATRIBUTOS.filter(([k]) => { const v = parseInt(d["atributo_" + k]); return !(v >= 8 && v <= 15); });
+    if (fora.length) pend.push({ aba: "ficha", campo: "", texto: `Compra de pontos: atributo fora de 8–15 (${fora.map(([,r]) => r).join(", ")}). Corrija na aba Ficha.` });
+    else if (custoCompra(d) > 27) pend.push({ aba: "ficha", campo: "", texto: `Compra de pontos estourou: ${custoCompra(d)} de 27 pontos. Reduza atributos na aba Ficha.` });
+  }
+  if (cfg.metodoAtributos === "rolagem") {
+    const rolados = jsonSeguro(d.atributos_rolagem_json, []);
+    if (Array.isArray(rolados) && rolados.length === 6) {
+      const atuais = ATRIBUTOS.map(([k]) => parseInt(d["atributo_" + k]) || 0).sort((a,b) => a-b).join(",");
+      if (atuais !== [...rolados].sort((a,b) => a-b).join(","))
+        pend.push({ aba: "ficha", campo: "", texto: `Atributos divergem dos valores rolados (${rolados.join(", ")}). Reatribua na aba Ficha.` });
+    }
+  }
+  if (cfg.limitePericias && LIMITE_PERICIAS_CLASSE[classe]) {
+    const marcadas = periciasProficientes(d).length, limite = LIMITE_PERICIAS_CLASSE[classe];
+    if (marcadas > limite) pend.push({ aba: "ficha", campo: "", texto: `Perícias acima do limite da classe: ${marcadas} marcadas, limite ${limite} (${classe}). Desmarque ${marcadas - limite} na aba Ficha (antecedente pode conceder perícias extras).` });
+  }
+  if (cfg.pvInicial === "calculado" && (parseInt(d.nivel) || f.nivel || 1) === 1 && DADO_VIDA_CLASSE[classe]) {
+    const esperado = DADO_VIDA_CLASSE[classe] + modNum(d.atributo_constituicao);
+    if (!(parseInt(d.pv_maximo) > 0)) pend.push({ aba: "ficha", campo: "pv_maximo", texto: `PV inicial calculado ainda não aplicado: esperado ${esperado} (d${DADO_VIDA_CLASSE[classe]} máximo + Constituição).` });
+    else if (parseInt(d.pv_maximo) !== esperado) pend.push({ aba: "ficha", campo: "pv_maximo", texto: `PV máximos divergem do cálculo inicial: ficha tem ${d.pv_maximo}, calculado é ${esperado}.` });
+  }
+  if ((cfg.equipamentoInicial === "kit" || cfg.equipamentoInicial === "ouro") &&
+      !itensLista(d).some(i => String(i.nome || "").trim()))
+    pend.push({ aba: "mochila", campo: "", texto: cfg.equipamentoInicial === "kit"
+      ? "Equipamento inicial por kit ainda não escolhido: pegue um kit na lojinha da aba Mochila."
+      : "Equipamento inicial por ouro ainda não comprado: use a lojinha da aba Mochila." });
+  const classes = classesFicha(f), soma = classes.reduce((s, c) => s + c.nivel, 0);
+  const nivel = parseInt(d.nivel) || f.nivel || 1;
+  if (classes.length > 1 && soma !== nivel)
+    pend.push({ aba: "config", campo: "", texto: `Multiclasse soma ${soma} níveis, mas a ficha está no nível ${nivel}. Ajuste nas Configurações.` });
+  return pend;
+}
+function pendenciasConfigHtml(f) {
+  const pend = pendenciasConfig(f);
+  if (!pend.length) return `<p class="muted">✓ Nada para corrigir com as configurações atuais.</p>`;
+  return `<p><b>O que corrigir conforme as configurações:</b></p><ul>${pend.map(p =>
+    `<li><button type="button" class="btn btn-mini" data-pendencia="${p.aba}:${p.campo}">${esc(p.texto)}</button></li>`).join("")}</ul>`;
+}
+function avisoPericiasHtml(f) {
+  const d = f.dados || {}, cfg = configFicha(f), classe = d.classe || f.classe || "";
+  const limite = LIMITE_PERICIAS_CLASSE[classe];
+  if (!limite) return "";
+  const marcadas = periciasProficientes(d).length;
+  const acima = marcadas > limite;
+  if (acima) d.pericias_aviso = `${marcadas} perícias proficientes, acima do limite ${limite} de ${classe}.`;
+  else delete d.pericias_aviso;
+  return `<p class="${acima && cfg.limitePericias ? "aviso-regra" : "muted"}">Perícias proficientes: <b>${marcadas}</b> · limite da classe (${esc(classe)}): <b>${limite}</b>${cfg.limitePericias ? "" : " · limite desligado nas Configurações"}${acima ? " ⚠ acima do limite (antecedente pode conceder extras; fica registrado na ficha)" : ""}</p>`;
+}
+function metodoAtributosHtml(f) {
+  const d = f.dados || {}, cfg = configFicha(f);
+  const rolados = jsonSeguro(d.atributos_rolagem_json, []);
+  let extra = "";
+  if (cfg.metodoAtributos === "rolagem") extra = `<div class="metodo-atributos">
+    <button type="button" class="btn btn-mini" data-rolar-atributos>🎲 Rolar 4d6 (descarta o menor) × 6</button>
+    ${Array.isArray(rolados) && rolados.length ? `<span class="valores-rolados">${rolados.map(v => `<b>${v}</b>`).join("")}</span>
+      <button type="button" class="btn btn-mini" data-aplicar-rolagem>Aplicar na ordem dos atributos</button>
+      <p class="muted">Depois troque os valores entre os atributos editando os campos; o guia avisa se divergir do rolado.</p>` : ""}</div>`;
+  if (cfg.metodoAtributos === "compra") extra = `<div class="metodo-atributos">
+    <b id="compra-saldo">Pontos gastos: ${custoCompra(d)} de 27 · restantes: ${27 - custoCompra(d)}</b>
+    <div class="compra-botoes">${ATRIBUTOS.map(([k, r]) => `<span>${r.slice(0,3).toUpperCase()}
+      <button type="button" class="btn btn-mini" data-compra-delta="${k}:-1" aria-label="Diminuir ${r}">−</button>
+      <button type="button" class="btn btn-mini" data-compra-delta="${k}:1" aria-label="Aumentar ${r}">+</button></span>`).join("")}</div>
+    <p class="muted">Compra de pontos: 27 pontos, valores de 8 a 15 (custos 0,1,2,3,4,5,7,9).</p></div>`;
+  return `<div class="metodo-atributos-topo"><label class="campo"><span>Método de atributos</span>
+    <select data-cfg="metodoAtributos" name="cfg_metodoAtributos">
+      <option value="livre"${cfg.metodoAtributos === "livre" ? " selected" : ""}>Livre</option>
+      <option value="rolagem"${cfg.metodoAtributos === "rolagem" ? " selected" : ""}>Rolagem 4d6</option>
+      <option value="compra"${cfg.metodoAtributos === "compra" ? " selected" : ""}>Compra de pontos</option>
+    </select></label>${extra}</div>`;
+}
+function rolarAtributos(f) {
+  const valores = Array.from({ length: 6 }, () => {
+    const dados = Array.from({ length: 4 }, () => 1 + Math.floor(Math.random() * 6)).sort((a,b) => b-a);
+    return dados[0] + dados[1] + dados[2];
+  });
+  f.dados.atributos_rolagem_json = JSON.stringify(valores);
+  registrarLog(f, "atributos", `Atributos rolados (4d6 descarta o menor): ${valores.join(", ")}.`);
+  agendarAutosave(); renderConteudo();
+  status("Valores rolados: " + valores.join(", ") + ". Aplique e distribua entre os atributos.");
+}
+function aplicarRolagemAtributos(f) {
+  const rolados = jsonSeguro(f.dados.atributos_rolagem_json, []);
+  if (!Array.isArray(rolados) || rolados.length !== 6) return status("Role os atributos primeiro.");
+  ATRIBUTOS.forEach(([k], i) => f.dados["atributo_" + k] = rolados[i]);
+  registrarLog(f, "atributos", "Valores rolados aplicados na ordem dos atributos.");
+  agendarAutosave(); renderConteudo(); status("Valores aplicados. Troque entre atributos editando os campos.");
+}
+function ajustarCompra(f, chave, delta) {
+  const d = f.dados, atual = parseInt(d["atributo_" + chave]);
+  const base = atual >= 8 && atual <= 15 ? atual : 8;
+  const novo = Math.min(15, Math.max(8, base + delta));
+  const antes = custoCompra(d);
+  const custoNovo = antes - (CUSTO_COMPRA[base] || 0) + (CUSTO_COMPRA[novo] || 0);
+  if (delta > 0 && custoNovo > 27) return status("Sem pontos: a compra é de 27 pontos no total.");
+  d["atributo_" + chave] = novo;
+  agendarAutosave(); renderConteudo();
+}
+function saldoPO(d) {
+  return (parseInt(d.moeda_pc)||0)/100 + (parseInt(d.moeda_pp)||0)/10 + (parseInt(d.moeda_pe)||0)/2 +
+    (parseInt(d.moeda_po)||0) + (parseInt(d.moeda_pl)||0)*10;
+}
+function debitarPO(d, valor) {
+  let restante = Math.round((saldoPO(d) - valor) * 100) / 100;
+  if (restante < 0) return false;
+  // debita do ouro primeiro; se precisar das outras moedas, converte o troco para PO
+  if ((parseInt(d.moeda_po) || 0) >= valor) { d.moeda_po = Math.round(((parseInt(d.moeda_po)||0) - valor) * 100) / 100; }
+  else { d.moeda_pc = 0; d.moeda_pp = 0; d.moeda_pe = 0; d.moeda_pl = 0; d.moeda_po = restante; }
+  return true;
+}
+function lojinhaHtml(f) {
+  const d = f.dados || {}, cfg = configFicha(f);
+  return `<p class="muted">Saldo: <b>${saldoPO(d).toFixed(2).replace(".", ",")} PO</b> · equipamento inicial configurado: <b>${esc(cfg.equipamentoInicial)}</b>. Catálogo básico parcial com preços usuais; item fora da lista entra pelo botão Adicionar item.</p>
+  <div class="campos">
+    <label class="campo"><span>Item da lojinha</span><select id="loja-item">
+      ${LOJA_ITENS.map(([nome, preco], i) => `<option value="${i}">${esc(nome)} — ${String(preco).replace(".", ",")} PO</option>`).join("")}
+    </select></label>
+    <label class="campo"><span>Quantidade</span><input id="loja-qtd" type="number" min="1" value="1"></label>
+  </div>
+  <div class="hub-acoes">
+    <button type="button" class="btn-primario" data-comprar-item>Comprar (paga do saldo)</button>
+    <button type="button" class="btn" data-adicionar-sem-pagar>Adicionar sem pagar</button>
+  </div>
+  <h4>Kits prontos</h4>
+  <div class="hub-acoes">${KITS_INICIAIS.map((kit, i) =>
+    `<button type="button" class="btn btn-mini" data-comprar-kit="${i}" title="${esc(kit.itens.join(", "))}">${esc(kit.nome)} — ${kit.preco} PO</button>`).join("")}</div>
+  <p class="muted">Comprar debita das moedas e registra no log. Sem saldo, o app pergunta se quer registrar sem pagar.</p>`;
+}
+function adicionarItemLoja(f, nome, qtd, pago, valorPago, origem) {
+  const itens = itensLista(f.dados);
+  itens.push({ nome, qtd, peso: "", observacao: "", origem, pago, valor_pago: valorPago,
+    data_aquisicao: new Date().toISOString().slice(0, 10) });
+  f.dados.itens_json = JSON.stringify(itens);
+}
+function comprarItemLoja(f, pagar) {
+  const sel = $("loja-item"), qtdEl = $("loja-qtd");
+  if (!sel) return;
+  const [nome, preco] = LOJA_ITENS[parseInt(sel.value) || 0];
+  const qtd = Math.max(1, parseInt(qtdEl && qtdEl.value) || 1);
+  const total = Math.round(preco * qtd * 100) / 100;
+  if (pagar && saldoPO(f.dados) < total) {
+    abrirModal("Sem saldo para comprar", `<p>“${esc(nome)}” × ${qtd} custa <b>${String(total).replace(".", ",")} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
+      <p class="muted">Você pode registrar o item sem pagar (fica marcado como não pago, com origem e data).</p>`,
+      async () => {
+        adicionarItemLoja(f, nome, qtd, "nao", "", "Lojinha (registrado sem pagar, sem saldo)");
+        registrarLog(f, "compra", `Item registrado sem pagar por falta de saldo: ${nome} × ${qtd} (${total} PO).`);
+        agendarAutosave(); renderConteudo(); status(`“${nome}” registrado sem pagar.`);
+      }, "Registrar sem pagar");
+    return;
+  }
+  if (pagar) debitarPO(f.dados, total);
+  adicionarItemLoja(f, nome, qtd, pagar ? "sim" : "nao", pagar ? total : "", pagar ? "Lojinha (comprado)" : "Lojinha (adicionado sem pagar)");
+  registrarLog(f, "compra", pagar ? `Compra na lojinha: ${nome} × ${qtd} por ${total} PO.` : `Item adicionado sem pagar: ${nome} × ${qtd}.`);
+  agendarAutosave(); renderConteudo();
+  status(pagar ? `“${nome}” comprado por ${String(total).replace(".", ",")} PO.` : `“${nome}” adicionado sem pagar.`);
+}
+function comprarKit(f, indice) {
+  const kit = KITS_INICIAIS[indice]; if (!kit) return;
+  const aplicar = pago => {
+    kit.itens.forEach(nome => adicionarItemLoja(f, nome, 1, pago ? "sim" : "nao", "",
+      `Kit: ${kit.nome}${pago ? ` (comprado por ${kit.preco} PO)` : " (sem pagar)"}`));
+    registrarLog(f, "compra", pago ? `Kit comprado: ${kit.nome} por ${kit.preco} PO (${kit.itens.length} itens).`
+      : `Kit registrado sem pagar: ${kit.nome} (${kit.itens.length} itens).`);
+    agendarAutosave(); renderConteudo(); status(`“${kit.nome}” entrou na mochila.`);
+  };
+  if (saldoPO(f.dados) < kit.preco) {
+    abrirModal("Sem saldo para o kit", `<p>“${esc(kit.nome)}” custa <b>${kit.preco} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
+      <p class="muted">Itens: ${esc(kit.itens.join(", "))}. Pode registrar sem pagar.</p>`,
+      async () => aplicar(false), "Registrar sem pagar");
+    return;
+  }
+  debitarPO(f.dados, kit.preco); aplicar(true);
+}
+function dadosVidaUsados(f) {
+  const d = f.dados || {};
+  const mapa = jsonSeguro(d.dados_vida_usados_json, null);
+  if (mapa && typeof mapa === "object") return mapa;
+  const classes = classesFicha(f);
+  return classes.length ? { [classes[0].classe]: parseInt(d.dados_vida_usados) || 0 } : {};
+}
+function modalDescansoCurto(f) {
+  if (!f) return;
+  coletarFormFicha();
+  const d = f.dados, cfg = configFicha(f), con = modNum(d.atributo_constituicao);
+  const classes = classesFicha(f), usados = dadosVidaUsados(f);
+  if (!classes.length) return status("Defina a classe da ficha para usar dados de vida.");
+  const pools = classes.map((c, i) => ({ ...c, i, disponiveis: Math.max(0, c.nivel - (parseInt(usados[c.classe]) || 0)) }));
+  abrirModal("Descanso curto — dados de vida", `<p class="muted">PV atuais: <b>${parseInt(d.pv_atual) || 0}/${d.pv_maximo || "—"}</b> · Constituição ${fmtMod(con)} por dado gasto. Escolha quantos dados de cada classe usar.</p>
+    <div class="campos">
+    ${pools.map(p => `<label class="campo"><span>${esc(p.classe)} — d${p.dado} (${p.disponiveis} disponível(is) de ${p.nivel})</span>
+      <input name="dados_${p.i}" type="number" min="0" max="${p.disponiveis}" value="0"></label>`).join("")}
+    <label class="campo"><span>Como curar</span><select name="modo_descanso">
+      <option value="rolagem"${cfg.descansoCurtoModo === "rolagem" ? " selected" : ""}>Rolar os dados</option>
+      <option value="media"${cfg.descansoCurtoModo === "media" ? " selected" : ""}>Média de cada dado</option></select></label>
+    </div>`,
+    async dados => {
+      let cura = 0; const detalhes = [], novosUsados = { ...usados };
+      pools.forEach(p => {
+        const qtd = Math.min(p.disponiveis, Math.max(0, parseInt(dados["dados_" + p.i]) || 0));
+        for (let k = 0; k < qtd; k++) {
+          const rolado = dados.modo_descanso === "media" ? Math.floor(p.dado / 2) + 1 : 1 + Math.floor(Math.random() * p.dado);
+          cura += Math.max(0, rolado + con);
+          detalhes.push(`d${p.dado}=${rolado}`);
+        }
+        if (qtd) novosUsados[p.classe] = (parseInt(novosUsados[p.classe]) || 0) + qtd;
+      });
+      if (!detalhes.length) throw new Error("Escolha pelo menos um dado de vida para gastar.");
+      const max = parseInt(d.pv_maximo) || Infinity;
+      const antes = parseInt(d.pv_atual) || 0;
+      d.pv_atual = Math.min(max, antes + cura);
+      d.dados_vida_usados_json = JSON.stringify(novosUsados);
+      d.dados_vida_usados = Object.values(novosUsados).reduce((s, v) => s + (parseInt(v) || 0), 0);
+      registrarLog(f, "descanso", `Descanso curto: gastou ${detalhes.length} dado(s) de vida (${detalhes.join(", ")}${con ? `, Constituição ${fmtMod(con)} por dado` : ""}), curou ${d.pv_atual - antes} PV (${antes} → ${d.pv_atual}).`);
+      agendarAutosave(); renderConteudo();
+      status(`Descanso curto: +${d.pv_atual - antes} PV (agora ${d.pv_atual}/${d.pv_maximo || "—"}).`);
+    }, "Descansar e curar");
+}
+function abaLogHtml(f) {
+  const log = logFicha(f);
+  const rotulos = { criacao: "Criação", compra: "Compra", equipamento: "Equipamento", descanso: "Descanso",
+    nivel: "Nível", configuracao: "Configuração", atributos: "Atributos" };
+  return `<div class="ficha-grade"><section class="ficha-painel"><h3>Log da ficha</h3>
+    <p class="muted">Registro cronológico de compras, alterações relevantes, descansos, nível e configurações. Mais recente primeiro; fica salvo na ficha.</p>
+    ${log.length ? `<ul class="log-ficha">${log.map(e => `<li><span class="log-quando">${esc(new Date(e.em).toLocaleString("pt-BR"))}</span>
+      <span class="log-tipo">${esc(rotulos[e.tipo] || e.tipo || "Registro")}</span><span>${esc(e.texto)}</span></li>`).join("")}</ul>`
+      : `<p class="muted">Nada registrado ainda. Compras, descansos e mudanças de configuração aparecem aqui.</p>`}
+  </section></div>`;
+}
+function abaConfigHtml(f) {
+  const d = f.dados || {}, cfg = configFicha(f), classe = d.classe || f.classe || "";
+  const classes = classesFicha(f);
+  const chave = (k, rotulo, ajuda) => `<label class="campo check-campo config-chave"><span>${rotulo}<small>${ajuda}</small></span>
+    <input type="checkbox" data-cfg="${k}" name="cfg_${k}"${cfg[k] ? " checked" : ""}></label>`;
+  return `<div class="ficha-grade">
+    ${painel("Configurações da ficha", `<div class="campos">
+      <label class="campo"><span>Método de atributos</span><select data-cfg="metodoAtributos" name="cfg_metodoAtributos">
+        <option value="livre"${cfg.metodoAtributos === "livre" ? " selected" : ""}>Livre</option>
+        <option value="rolagem"${cfg.metodoAtributos === "rolagem" ? " selected" : ""}>Rolagem 4d6 (descarta o menor)</option>
+        <option value="compra"${cfg.metodoAtributos === "compra" ? " selected" : ""}>Compra de pontos (27)</option></select></label>
+      ${chave("limitePericias", "Limite de perícias da classe", classe && LIMITE_PERICIAS_CLASSE[classe] ? `${classe}: até ${LIMITE_PERICIAS_CLASSE[classe]} perícias proficientes` : "Conforme a classe")}
+      <label class="campo"><span>PV inicial</span><select data-cfg="pvInicial" name="cfg_pvInicial">
+        <option value="manual"${cfg.pvInicial === "manual" ? " selected" : ""}>Manual</option>
+        <option value="calculado"${cfg.pvInicial === "calculado" ? " selected" : ""}>Calculado (dado máximo + Constituição)</option></select></label>
+      <label class="campo"><span>Equipamento inicial</span><select data-cfg="equipamentoInicial" name="cfg_equipamentoInicial">
+        <option value="livre"${cfg.equipamentoInicial === "livre" ? " selected" : ""}>Livre</option>
+        <option value="kit"${cfg.equipamentoInicial === "kit" ? " selected" : ""}>Kit pronto</option>
+        <option value="ouro"${cfg.equipamentoInicial === "ouro" ? " selected" : ""}>Ouro inicial (comprar na lojinha)</option></select></label>
+      <label class="campo"><span>Descanso curto</span><select data-cfg="descansoCurtoModo" name="cfg_descansoCurtoModo">
+        <option value="rolagem"${cfg.descansoCurtoModo === "rolagem" ? " selected" : ""}>Rolar dados de vida</option>
+        <option value="media"${cfg.descansoCurtoModo === "media" ? " selected" : ""}>Média dos dados</option></select></label>
+      </div>
+      <p class="muted">As escolhas ficam registradas nesta ficha e no log. Mudar uma configuração não apaga nada: abaixo aparece o que corrigir.</p>
+      <div id="config-pendencias">${pendenciasConfigHtml(f)}</div>`)}
+    ${painel("Classes (multiclasse)", `<div class="lista-estruturada">
+      ${classes.map((c, i) => `<div class="linha-item" data-classe-linha>
+        <select data-classe-nome aria-label="Classe">${opcoesClasses(c.classe)}</select>
+        <input data-classe-nivel type="number" min="1" max="20" value="${c.nivel}" aria-label="Níveis nesta classe">
+        <span class="muted">d${c.dado} de vida</span>
+        ${classes.length > 1 ? `<button type="button" class="btn btn-mini perigo" data-remover-classe="${i}" aria-label="Remover classe">✕</button>` : ""}</div>`).join("")}
+      </div><button type="button" class="btn btn-mini" data-adicionar-classe>+ Adicionar classe</button>
+      <p class="muted">Soma dos níveis: <b>${classes.reduce((s, c) => s + c.nivel, 0)}</b> · nível da ficha: <b>${parseInt(d.nivel) || f.nivel || 1}</b>. O descanso curto usa os dados de cada classe.</p>`)}
+  </div>`;
 }
 
 // ---------- entrada / login (padrão existente) ----------
