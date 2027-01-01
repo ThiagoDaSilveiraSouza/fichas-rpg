@@ -1,4 +1,4 @@
-// RPG HUB — jogos como diretórios; toda ficha pertence a um jogo.
+// RPG HUB — jogos como pastas; fichas dentro de jogos ou soltas como arquivos.
 // Dados: demo em localStorage; logado, jogos/fichas são planilhas na conta
 // Google do usuário (drive.file + spreadsheets). Metadados do hub (vínculo
 // ficha→jogo, arquivado, participantes, convites) ficam em overlay local
@@ -6,7 +6,19 @@
 const DEMO = new URLSearchParams(location.search).has("demo");
 const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets";
 const SISTEMA = "dnd55";
-const SISTEMAS = ["D&D 5.5", "D&D 5e", "Pathfinder 2e", "Tormenta20", "Call of Cthulhu", "Outro"];
+const SISTEMAS_CATALOGO = [
+  { id: "dnd55", nome: "D&D 5.5", sigla: "D&D", descricao: "Dungeons & Dragons, Livro do Jogador 2024" },
+];
+const SISTEMAS = SISTEMAS_CATALOGO.map(s => s.nome);
+const ESPECIES_DND55 = ["Aasimar","Anão","Draconato","Elfo","Gnomo","Golias","Humano","Orc","Pequenino (Halfling)","Tiferino (Tiefling)"];
+const sistemaPorId = id => SISTEMAS_CATALOGO.find(s => s.id === id) || SISTEMAS_CATALOGO[0];
+const sistemaIdDe = v => { const c = SISTEMAS_CATALOGO.find(s => s.id === v || s.nome === v); return c ? c.id : "dnd55"; };
+const nomeSistema = v => sistemaPorId(sistemaIdDe(v)).nome;
+function opcoesEspecies(sel) {
+  const lista = sel && !ESPECIES_DND55.includes(sel) ? [sel, ...ESPECIES_DND55] : ESPECIES_DND55;
+  return `<option value="">Selecione a espécie</option>` + lista.map(e =>
+    `<option value="${esc(e)}"${e === sel ? " selected" : ""}>${esc(e)}</option>`).join("");
+}
 const CLASSES_FALLBACK = ["Bárbaro","Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Guerreiro","Ladino","Mago","Monge","Paladino","Patrulheiro"];
 const ATRIBUTOS = [["forca","Força"],["destreza","Destreza"],["constituicao","Constituição"],["inteligencia","Inteligência"],["sabedoria","Sabedoria"],["carisma","Carisma"]];
 const PERICIAS = ["Acrobacia","Adestrar Animais","Arcanismo","Atletismo","Atuação","Enganação","Furtividade","História","Intimidação","Intuição","Investigação","Medicina","Natureza","Percepção","Persuasão","Prestidigitação","Religião","Sobrevivência"];
@@ -108,48 +120,47 @@ function mesclarLinhas(linhas, valores) {
 // ---------- estado do hub ----------
 function salvarMeta() {
   const meta = { jogos: {}, fichas: {}, convites: estado.convites, compartilhados: estado.compartilhados };
-  estado.jogos.forEach(j => meta.jogos[j.id] = { sistema: j.sistema, edicao: j.edicao, descricao: j.descricao, capa: j.capa,
+  estado.jogos.forEach(j => meta.jogos[j.id] = { sistema: nomeSistema(j.sistemaId || j.sistema), sistemaId: sistemaIdDe(j.sistemaId || j.sistema), edicao: j.edicao, descricao: j.descricao, capa: j.capa,
     visibilidade: j.visibilidade, arquivado: !!j.arquivado, participantes: j.participantes || [], atividadeEm: j.atividadeEm,
     journal: j.journal || [], pastasJournal: j.pastasJournal || [],
     cenas: j.cenas || [], cenaAtualId: j.cenaAtualId || "", mesa: j.mesa || {}, tabelas: j.tabelas || [] });
-  estado.fichas.forEach(f => meta.fichas[f.id] = { jogoId: f.jogoId, raca: f.raca, classe: f.classe, nivel: f.nivel,
+  estado.fichas.forEach(f => meta.fichas[f.id] = { jogoId: f.jogoId || "", sistema: sistemaIdDe(f.sistema), raca: f.raca, classe: f.classe, nivel: f.nivel,
     retrato: f.retrato, arquivada: !!f.arquivada, origemId: f.origemId || "", atividadeEm: f.atividadeEm });
   metaStore.set(meta);
 }
 async function carregarEstado() {
   const [fichasBrutas, jogosBrutos] = await Promise.all([listar("ficha"), listar("jogo")]);
   const meta = metaStore.get();
-  estado.jogos = jogosBrutos.map(j => ({ id: j.id, nome: j.nome, sistema: "D&D 5.5", edicao: "", descricao: "", capa: "",
-    visibilidade: "privado", arquivado: false, participantes: [], atividadeEm: j.modificadoEm || "", journal: [], pastasJournal: [], ...(meta.jogos || {})[j.id] }));
+  estado.jogos = jogosBrutos.map(j => { const m = (meta.jogos || {})[j.id] || {};
+    const sistemaId = sistemaIdDe(m.sistemaId || m.sistema);
+    return { id: j.id, nome: j.nome, edicao: "", descricao: "", capa: "",
+    visibilidade: "privado", arquivado: false, participantes: [], atividadeEm: j.modificadoEm || "", journal: [], pastasJournal: [], ...m,
+    sistemaId, sistema: nomeSistema(sistemaId) }; });
   estado.fichas = fichasBrutas.map(f => {
     const dados = {};
     (f.linhas || []).forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") dados[l[0]] = l[1]; });
-    return { id: f.id, nome: dados.nome_personagem || f.nome, jogoId: dados.jogo_id || "", raca: dados.raca || "",
+    const m = (meta.fichas || {})[f.id] || {};
+    return { id: f.id, nome: dados.nome_personagem || f.nome, raca: dados.raca || "",
       classe: dados.classe || "", nivel: parseInt(dados.nivel) || 1, retrato: dados.retrato || "", arquivada: false,
-      origemId: dados.origem_id || "", atividadeEm: f.modificadoEm || "", dados, ...(meta.fichas || {})[f.id] };
+      origemId: dados.origem_id || "", atividadeEm: f.modificadoEm || "", dados, ...m,
+      jogoId: m.jogoId !== undefined ? m.jogoId : (dados.jogo_id || ""),
+      sistema: sistemaIdDe(m.sistema || dados.sistema) };
   });
   estado.convites = meta.convites || [];
   estado.compartilhados = meta.compartilhados || [];
   if (DEMO && !estado.jogos.length && !localStorage.getItem("rpg-hub-semeado")) semearDemo();
-  // Regra central: nenhuma ficha sem jogo. Migra órfãs para um jogo próprio.
-  const orfas = estado.fichas.filter(f => !estado.jogos.some(j => j.id === f.jogoId));
-  if (orfas.length) {
-    let destino = estado.jogos.find(j => !j.arquivado);
-    if (!destino) destino = await criarJogoRegistro({ nome: "Meus personagens", sistema: "D&D 5.5", descricao: "Jogo criado para reunir fichas antigas." }, true);
-    orfas.forEach(f => f.jogoId = destino.id);
-    salvarMeta();
-  }
+  // Ficha sem jogo é arquivo solto na biblioteca; não migrar órfãs.
   await carregarCatalogo(estado.fichas);
 }
 function semearDemo() {
   localStorage.setItem("rpg-hub-semeado", "1");
-  const jogo = { id: uid("demo-jogo"), nome: "A Maldição de Strahd", sistema: "D&D 5.5", edicao: "2024",
+  const jogo = { id: uid("demo-jogo"), nome: "A Maldição de Strahd", sistema: "D&D 5.5", sistemaId: "dnd55", edicao: "2024",
     descricao: "Campanha de terror gótico em Baróvia.", capa: "", visibilidade: "privado", arquivado: false,
     participantes: [{ nome: "Você", email: "", papel: "Proprietário" }], atividadeEm: new Date().toISOString(),
     pastasJournal: [], journal: [
       { id: uid("nota"), pasta: "NPCs", titulo: "Strahd von Zarovich", conteudo: "O senhor de Baróvia. Nunca aparece sem um convite… ou sem um motivo.", em: new Date().toISOString() },
       { id: uid("nota"), pasta: "Locais", titulo: "Vila de Baróvia", conteudo: "Casas vazias, névoa constante e a mansão do burgomestre.", em: new Date().toISOString() } ] };
-  const ficha = { id: uid("demo-ficha"), nome: "Endrik", jogoId: jogo.id, raca: "Humano", classe: "Bardo", nivel: 5,
+  const ficha = { id: uid("demo-ficha"), nome: "Endrik", jogoId: jogo.id, sistema: "dnd55", raca: "Humano", classe: "Bardo", nivel: 5,
     retrato: "", arquivada: false, origemId: "", atividadeEm: new Date().toISOString(),
     dados: { nome_personagem: "Endrik", classe: "Bardo", raca: "Humano", nivel: 5, jogo_id: jogo.id,
       pv_atual: 32, pv_maximo: 38, classe_armadura: 14, iniciativa: 3, bonus_proficiencia: 3,
@@ -174,7 +185,7 @@ function semearDemo() {
 const jogoPorId = id => estado.jogos.find(j => j.id === id);
 const fichasDoJogo = id => estado.fichas.filter(f => f.jogoId === id && !f.arquivada);
 const jogosAtivos = () => estado.jogos.filter(j => !j.arquivado);
-const fichasAtivas = () => estado.fichas.filter(f => !f.arquivada && jogoPorId(f.jogoId) && !jogoPorId(f.jogoId).arquivado);
+const fichasAtivas = () => estado.fichas.filter(f => !f.arquivada && (!f.jogoId || (jogoPorId(f.jogoId) && !jogoPorId(f.jogoId).arquivado)));
 
 // ---------- catálogo de classes ----------
 let classesAtuais = CLASSES_FALLBACK;
@@ -206,8 +217,10 @@ const icone = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curr
 
 // ---------- componentes ----------
 function capaJogo(j) {
-  return j.capa ? `<img class="capa" src="${esc(j.capa)}" alt="">`
-    : `<div class="capa capa-vazia">${icone("dado")}<span>${esc(j.sistema || "RPG")}</span></div>`;
+  const sis = sistemaPorId(sistemaIdDe(j.sistemaId || j.sistema));
+  const selo = `<span class="selo-sistema" title="Sistema: ${esc(sis.nome)}">${esc(sis.sigla)}</span>`;
+  return j.capa ? `<div class="capa-wrap"><img class="capa" src="${esc(j.capa)}" alt="">${selo}</div>`
+    : `<div class="capa capa-vazia capa-pasta"><span class="marca-sistema" aria-hidden="true">${esc(sis.sigla)}</span>${icone("jogos")}<span>${esc(sis.nome)}</span>${selo}</div>`;
 }
 function retratoFicha(f) {
   return f.retrato ? `<img class="retrato" src="${esc(f.retrato)}" alt="">`
@@ -215,7 +228,7 @@ function retratoFicha(f) {
 }
 function cardJogo(j, compartilhado) {
   const qtd = compartilhado ? (j.participantes || 1) : fichasDoJogo(j.id).length;
-  return `<article class="hub-card jogo-card" data-abrir-jogo="${esc(j.id)}" tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}">
+  return `<article class="hub-card jogo-card pasta-jogo" data-abrir-jogo="${esc(j.id)}" tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}">
     ${capaJogo(j)}
     <div class="hub-card-corpo"><h3>${esc(j.nome)}</h3>
     <p class="muted">${esc(j.sistema || "")}${j.edicao ? " · " + esc(j.edicao) : ""}</p>
@@ -229,13 +242,14 @@ function cardJogo(j, compartilhado) {
 }
 function cardFicha(f, comSelecao) {
   const j = jogoPorId(f.jogoId);
-  return `<article class="hub-card ficha-card" data-abrir-ficha="${esc(f.id)}" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}">
+  return `<article class="hub-card ficha-card arquivo-ficha" data-abrir-ficha="${esc(f.id)}" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}">
     ${retratoFicha(f)}
     <div class="hub-card-corpo"><h3>${esc(f.nome)}${f.origemId ? ' <span class="selo" title="Duplicada de outra ficha">cópia</span>' : ""}</h3>
     <p class="muted">${esc([f.raca, f.classe].filter(Boolean).join(" · ") || "—")} · Nível ${f.nivel || 1}</p>
-    <p class="meta">📁 ${esc(j ? j.nome : "sem jogo")}</p>
+    <p class="meta">${j ? "📁 " + esc(j.nome) : "🗎 Ficha sem jogo"} · ${esc(nomeSistema(f.sistema))}</p>
     <div class="acoes-card">
       ${comSelecao ? `<label class="sel-ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}"${fichasSelecionadas.has(f.id) ? " checked" : ""}> selecionar</label>` : ""}
+      <button type="button" data-mover-ficha="${esc(f.id)}">Mover</button>
       <button type="button" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
       <button type="button" data-exportar-ficha="${esc(f.id)}">Exportar</button>
       <button type="button" data-arquivar-ficha="${esc(f.id)}">Arquivar</button>
@@ -256,7 +270,7 @@ function barraFiltros(comJogo) {
 }
 function aplicarFiltros(itens, ehFicha) {
   let out = itens.filter(i => (!filtros.busca || i.nome.toLowerCase().includes(filtros.busca.toLowerCase()))
-    && (!filtros.sistema || (ehFicha ? (jogoPorId(i.jogoId) || {}).sistema : i.sistema) === filtros.sistema)
+    && (!filtros.sistema || nomeSistema(ehFicha ? ((jogoPorId(i.jogoId) || {}).sistemaId || i.sistema) : (i.sistemaId || i.sistema)) === filtros.sistema)
     && (!ehFicha || !filtros.jogo || i.jogoId === filtros.jogo));
   out.sort((a, b) => filtros.ordem === "nome" ? a.nome.localeCompare(b.nome)
     : filtros.ordem === "nivel" ? (b.nivel || 0) - (a.nivel || 0)
@@ -496,26 +510,29 @@ function coletarFormFicha() {
 
 // ---------- telas ----------
 function telaGeral() {
-  const jogos = aplicarFiltros(jogosAtivos()).slice(0, 4);
-  const fichas = aplicarFiltros(fichasAtivas(), true).slice(0, 4);
-  return `<header class="hub-topo"><div><h1>Minha biblioteca</h1><p class="muted">Gerencie seus jogos e personagens. Toda ficha vive dentro de um jogo.</p></div>
+  const jogos = aplicarFiltros(jogosAtivos());
+  const soltas = aplicarFiltros(fichasAtivas().filter(f => !f.jogoId), true);
+  const recentes = aplicarFiltros(fichasAtivas(), true).slice(0, 4);
+  const itens = [...jogos.map(j => ({ tipo: "jogo", item: j })), ...soltas.map(f => ({ tipo: "ficha", item: f }))]
+    .sort((a, b) => String(b.item.atividadeEm || "").localeCompare(String(a.item.atividadeEm || "")));
+  return `<header class="hub-topo"><div><h1>Minha biblioteca</h1><p class="muted">Jogos são pastas; fichas sem jogo são arquivos soltos. O selo na pasta mostra o sistema.</p></div>
     <div class="hub-acoes"><button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>
     <button type="button" class="btn" data-novo-personagem>+ Criar personagem</button></div></header>
     <section class="indicadores">
-      <div class="indicador"><b>${jogosAtivos().length}</b><span>jogos</span></div>
+      <div class="indicador"><b>${jogosAtivos().length}</b><span>jogos (pastas)</span></div>
       <div class="indicador"><b>${fichasAtivas().length}</b><span>personagens</span></div>
-      <div class="indicador"><b>${estado.compartilhados.length}</b><span>compartilhados comigo</span></div>
+      <div class="indicador"><b>${soltas.length}</b><span>fichas sem jogo</span></div>
       <div class="indicador"><b>${estado.convites.length}</b><span>convites pendentes</span></div></section>
     ${estado.convites.length ? `<section><h2 class="hub-h2">Convites pendentes</h2><div class="lista-convites">
       ${estado.convites.map(c => `<div class="convite"><div><b>${esc(c.jogoNome)}</b><p class="muted">${esc(c.sistema || "")} · convite de ${esc(c.de || "")} · ${esc(c.papel || "Jogador")}</p></div>
         <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
-    <section><h2 class="hub-h2">Jogos recentes</h2>
-      ${jogos.length ? `<div class="grade">${jogos.map(j => cardJogo(j)).join("")}</div>`
-        : vazio("Nenhum jogo ainda", "Crie seu primeiro jogo — ele funciona como uma pasta para os personagens.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
+    <section><h2 class="hub-h2">Pastas e arquivos</h2>
+      ${itens.length ? `<div class="grade">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item) : cardFicha(x.item)).join("")}</div>`
+        : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
     <section><h2 class="hub-h2">Personagens recentes</h2>
-      ${fichas.length ? `<div class="grade">${fichas.map(f => cardFicha(f)).join("")}</div>`
-        : vazio("Nenhum personagem ainda", "Crie um personagem escolhendo o jogo de destino.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}</section>`;
+      ${recentes.length ? `<div class="grade">${recentes.map(f => cardFicha(f)).join("")}</div>`
+        : vazio("Nenhum personagem ainda", "Crie um personagem dentro de um jogo ou como arquivo solto.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}</section>`;
 }
 function telaJogos() {
   const jogos = aplicarFiltros(jogosAtivos());
@@ -536,7 +553,7 @@ function telaCompartilhados() {
 }
 function telaFichas() {
   const fichas = aplicarFiltros(fichasAtivas(), true);
-  return `<header class="hub-topo"><div><h1>Minhas fichas</h1><p class="muted">Visão global dos seus personagens — cada um pertence a um jogo.</p></div>
+  return `<header class="hub-topo"><div><h1>Minhas fichas</h1><p class="muted">Visão global dos seus personagens, dentro de jogos ou como arquivos soltos.</p></div>
     <div class="hub-acoes"><button type="button" class="btn" id="importar-btn">Importar JSON</button>
     <button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button></div></header>
     ${barraFiltros(true)}
@@ -544,7 +561,7 @@ function telaFichas() {
       <button type="button" id="excluir-selecionadas" disabled>Excluir selecionadas</button>
       <span class="muted" id="selecao-contagem"></span></div>
     ${fichas.length ? `<div class="grade">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
-      : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem dentro de um jogo.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
+      : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
     <input type="file" id="importar-arquivo" accept="application/json,.json" class="hidden">`;
 }
 function telaArquivados() {
@@ -1019,7 +1036,7 @@ function telaFicha(f) {
     </div>
     <div class="ficha-coluna">
     ${painel("Identidade", `<div class="campos">
-      ${campoFicha(d,"nome_personagem","Nome")}${campoFicha(d,"raca","Raça/espécie")}
+      ${campoFicha(d,"nome_personagem","Nome")}<label class="campo"><span>Espécie</span><select name="raca">${opcoesEspecies(d.raca || f.raca || "")}</select></label>
       <label class="campo"><span>Classe</span><select name="classe">${opcoesClasses(classe)}</select></label>
       ${campoFicha(d,"subclasse","Subclasse")}${campoFicha(d,"nivel","Nível","number",'min="1" max="20"')}
       ${campoFicha(d,"antecedente","Antecedente")}${campoFicha(d,"alinhamento","Alinhamento")}
@@ -1101,13 +1118,13 @@ function telaFicha(f) {
     ${painel("Anotações", `<div class="campos">${campoFicha(d,"anotacoes","Anotações pessoais","textarea")}</div>`)}
   </div>`;
   const paineis = { ficha: abaFichaHtml, magias: abaMagias, mochila: abaMochila, notas: abaNotas };
-  return `<button type="button" class="btn voltar" data-abrir-jogo="${esc(f.jogoId)}">← ${esc(j ? j.nome : "Jogo")}</button>
+  return `${j ? `<button type="button" class="btn voltar" data-abrir-jogo="${esc(f.jogoId)}">← ${esc(j.nome)}</button>` : `<button type="button" class="btn voltar" data-voltar-biblioteca>← Biblioteca</button>`}
   <header class="ficha-hero" style="--cor-classe:${cor}">
     <div class="ficha-hero-retrato">${d.retrato?`<img src="${esc(d.retrato)}" alt="">`:`<span>${esc((f.nome||"?").trim().charAt(0).toUpperCase())}</span>`}</div>
     <div class="ficha-hero-info"><p class="ficha-hero-eyebrow">${esc(classe||"Aventureiro")}${d.subclasse?" · "+esc(d.subclasse):""}</p>
       <h1>${esc(d.nome_personagem||f.nome)}</h1>
-      <p>${esc([d.raca||f.raca,classe].filter(Boolean).join(" · "))} · Nível ${d.nivel||f.nivel||1} · ${esc(j?j.sistema:"")}</p>
-      <p class="meta">📁 Jogo: <b>${esc(j?j.nome:"—")}</b>${f.origemId?" · cópia de outra ficha":""}${d.antecedente?" · "+esc(d.antecedente):""}</p></div>
+      <p>${esc([d.raca||f.raca,classe].filter(Boolean).join(" · "))} · Nível ${d.nivel||f.nivel||1} · ${esc(nomeSistema(f.sistema))}</p>
+      <p class="meta">${j ? "📁 Jogo: <b>" + esc(j.nome) + "</b>" : "🗎 Ficha sem jogo"} · ${esc(nomeSistema(f.sistema))}${f.origemId?" · cópia de outra ficha":""}${d.antecedente?" · "+esc(d.antecedente):""}</p></div>
     <div class="hub-acoes"><span class="autosave-status" id="autosave-status" aria-live="polite">Salva automaticamente ao digitar</span>
     <button type="button" class="btn" id="salvar-ficha">Salvar agora</button>
     <button type="button" class="btn" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
@@ -1195,27 +1212,55 @@ function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar) {
   const primeiro = fundo.querySelector("input,select,textarea"); if (primeiro) primeiro.focus();
 }
 function fecharModal() { $("hub-modal").classList.add("hidden"); $("hub-modal").innerHTML = ""; }
-const opcoesSistemas = sel => SISTEMAS.map(s => `<option${s === sel ? " selected" : ""}>${s}</option>`).join("");
-const opcoesJogos = sel => jogosAtivos().map(j => `<option value="${esc(j.id)}"${j.id === sel ? " selected" : ""}>${esc(j.nome)}</option>`).join("");
+const opcoesSistemas = sel => SISTEMAS_CATALOGO.map(s => `<option value="${s.id}"${s.id === sistemaIdDe(sel) ? " selected" : ""}>${s.nome}</option>`).join("");
+function campoSistemaEtapa(sel) {
+  return `<fieldset class="etapa-sistema"><legend>1. Sistema</legend>
+    ${SISTEMAS_CATALOGO.map(sis => `<label class="sistema-opcao">
+      <input type="radio" name="sistemaId" value="${sis.id}"${sis.id === sistemaIdDe(sel) ? " checked" : ""}>
+      <span class="selo-sistema selo-sistema-grande">${esc(sis.sigla)}</span>
+      <span><b>${esc(sis.nome)}</b><small>${esc(sis.descricao)}</small></span></label>`).join("")}
+  </fieldset>`;
+}
+function ligarEtapasModal() {
+  const form = $("hub-modal-form"); if (!form) return;
+  const etapa1 = form.querySelector("[data-etapa='1']"), etapa2 = form.querySelector("[data-etapa='2']");
+  const continuar = form.querySelector("[data-continuar-etapa]"), voltar = form.querySelector("[data-voltar-etapa]");
+  const enviar = form.querySelector("button[type='submit']");
+  if (!etapa1 || !etapa2 || !continuar) return;
+  etapa2.classList.add("hidden"); if (enviar) enviar.classList.add("hidden");
+  continuar.onclick = () => { etapa1.classList.add("hidden"); etapa2.classList.remove("hidden");
+    if (enviar) enviar.classList.remove("hidden");
+    const primeiro = etapa2.querySelector("input,select,textarea"); if (primeiro) primeiro.focus(); };
+  if (voltar) voltar.onclick = () => { etapa2.classList.add("hidden"); etapa1.classList.remove("hidden");
+    if (enviar) enviar.classList.add("hidden"); };
+}
+const opcoesJogos = (sel, comSolta) => (comSolta ? `<option value=""${!sel ? " selected" : ""}>Sem jogo (arquivo solto)</option>` : "") + jogosAtivos().map(j => `<option value="${esc(j.id)}"${j.id === sel ? " selected" : ""}>${esc(j.nome)} · ${esc(nomeSistema(j.sistemaId || j.sistema))}</option>`).join("");
 
 function modalJogo(jogo) {
   const j = jogo || {};
-  abrirModal(jogo ? "Editar jogo" : "Criar jogo", `<div class="campos">
+  const camposJogo = `<div class="campos">
     <label class="campo largo"><span>Nome do jogo *</span><input name="nome" required value="${esc(j.nome || "")}"></label>
     <label class="campo largo"><span>Descrição</span><textarea name="descricao" rows="3">${esc(j.descricao || "")}</textarea></label>
-    <label class="campo"><span>Sistema de RPG</span><select name="sistema">${opcoesSistemas(j.sistema || "D&D 5.5")}</select></label>
     <label class="campo"><span>Edição/versão</span><input name="edicao" value="${esc(j.edicao || "")}" placeholder="Ex.: 2024"></label>
     <label class="campo"><span>Imagem de capa (URL)</span><input name="capa" value="${esc(j.capa || "")}"></label>
     <label class="campo"><span>Visibilidade</span><select name="visibilidade">
       <option value="privado"${j.visibilidade !== "compartilhado" ? " selected" : ""}>Privado</option>
-      <option value="compartilhado"${j.visibilidade === "compartilhado" ? " selected" : ""}>Compartilhado</option></select></label></div>`,
-    async dados => { if (jogo) await editarJogo(jogo, dados); else await criarJogoRegistro(dados); await recarregar(true); },
+      <option value="compartilhado"${j.visibilidade === "compartilhado" ? " selected" : ""}>Compartilhado</option></select></label></div>`;
+  abrirModal(jogo ? "Editar jogo" : "Criar jogo", jogo
+    ? `<label class="campo"><span>Sistema de RPG</span><select name="sistemaId">${opcoesSistemas(j.sistemaId || j.sistema)}</select></label>${camposJogo}`
+    : `<div data-etapa="1">${campoSistemaEtapa("dnd55")}
+        <div class="hub-acoes etapa-acoes"><button type="button" class="btn-primario" data-continuar-etapa>Continuar</button></div></div>
+       <div data-etapa="2"><h3 class="etapa-titulo">2. Jogo</h3>${camposJogo}
+        <div class="hub-acoes etapa-acoes"><button type="button" class="btn" data-voltar-etapa>← Voltar ao sistema</button></div></div>`,
+    async dados => { dados.sistemaId = sistemaIdDe(dados.sistemaId); dados.sistema = nomeSistema(dados.sistemaId);
+      if (jogo) await editarJogo(jogo, dados); else await criarJogoRegistro(dados); await recarregar(true); },
     jogo ? "Salvar alterações" : "Criar jogo");
+  if (!jogo) ligarEtapasModal();
 }
 async function criarJogoRegistro(dados, silencioso) {
   const item = await criarPlanilha("jogo", dados.nome, [["campo","valor"],["nome",dados.nome],
-    ["sistema_rpg", dados.sistema || "D&D 5.5"],["descricao", dados.descricao || ""],["criado_em", new Date().toISOString()]]);
-  const jogo = { id: item.id, nome: dados.nome, sistema: dados.sistema || "D&D 5.5", edicao: dados.edicao || "",
+    ["sistema_rpg", nomeSistema(dados.sistemaId || dados.sistema)],["sistema_id", sistemaIdDe(dados.sistemaId || dados.sistema)],["descricao", dados.descricao || ""],["criado_em", new Date().toISOString()]]);
+  const jogo = { id: item.id, nome: dados.nome, sistemaId: sistemaIdDe(dados.sistemaId || dados.sistema), sistema: nomeSistema(dados.sistemaId || dados.sistema), edicao: dados.edicao || "",
     descricao: dados.descricao || "", capa: dados.capa || "", visibilidade: dados.visibilidade || "privado",
     arquivado: false, participantes: [{ nome: "Você", email: "", papel: "Proprietário" }], atividadeEm: new Date().toISOString(), journal: [], pastasJournal: [] };
   estado.jogos.unshift(jogo); salvarMeta();
@@ -1227,42 +1272,69 @@ async function editarJogo(jogo, dados) {
   if (DEMO) { const a = demoStore.get("jogos"); const item = a.find(x => x.id === jogo.id);
     if (item) { item.nome = dados.nome; demoStore.set("jogos", a); } }
   else { const { linhas, aba } = await lerLinhas(jogo.id, "jogo");
-    await gravarLinhas(jogo.id, "jogo", mesclarLinhas(linhas, { nome: dados.nome, sistema_rpg: dados.sistema, descricao: dados.descricao }), aba);
+    await gravarLinhas(jogo.id, "jogo", mesclarLinhas(linhas, { nome: dados.nome, sistema_rpg: nomeSistema(dados.sistemaId || dados.sistema), sistema_id: sistemaIdDe(dados.sistemaId || dados.sistema), descricao: dados.descricao }), aba);
     await api(`https://www.googleapis.com/drive/v3/files/${jogo.id}`, { method: "PATCH", body: JSON.stringify({ name: `Jogo RPG — ${dados.nome}` }) }); }
   status("Jogo atualizado.");
 }
 function modalPersonagem(jogoIdFixo) {
-  if (!jogosAtivos().length) { status("Crie um jogo primeiro: todo personagem precisa de um jogo de destino."); modalJogo(); return; }
-  abrirModal("Criar personagem", `<div class="campos">
+  const jogoFixo = jogoIdFixo ? jogoPorId(jogoIdFixo) : null;
+  const campos = `<div class="campos">
     <label class="campo largo"><span>Nome do personagem *</span><input name="nome" required></label>
-    <label class="campo"><span>Raça/espécie</span><input name="raca"></label>
+    <label class="campo"><span>Espécie</span><select name="raca" required>${opcoesEspecies("")}</select></label>
     <label class="campo"><span>Classe</span><select name="classe">${opcoesClasses()}</select></label>
     <label class="campo"><span>Nível</span><input name="nivel" type="number" min="1" max="20" value="1"></label>
-    <label class="campo"><span>Jogo de destino *</span><select name="jogoId" required ${jogoIdFixo ? "disabled" : ""}>${opcoesJogos(jogoIdFixo)}</select>
-    ${jogoIdFixo ? `<input type="hidden" name="jogoId" value="${esc(jogoIdFixo)}">` : ""}</label></div>
-    <p class="muted">Não existe ficha solta: o personagem nasce dentro do jogo escolhido.</p>`,
+    ${jogoFixo ? `<input type="hidden" name="jogoId" value="${esc(jogoFixo.id)}">
+      <p class="muted campo largo">Sistema herdado do jogo: <b>${esc(nomeSistema(jogoFixo.sistemaId || jogoFixo.sistema))}</b> · 📁 ${esc(jogoFixo.nome)}</p>`
+      : `<label class="campo"><span>Jogo de destino</span><select name="jogoId">${opcoesJogos("", true)}</select></label>`}
+  </div>`;
+  abrirModal("Criar personagem", jogoFixo
+    ? `<h3 class="etapa-titulo">Personagem · ${esc(nomeSistema(jogoFixo.sistemaId || jogoFixo.sistema))}</h3>${campos}`
+    : `<div data-etapa="1">${campoSistemaEtapa("dnd55")}
+        <div class="hub-acoes etapa-acoes"><button type="button" class="btn-primario" data-continuar-etapa>Continuar</button></div></div>
+       <div data-etapa="2"><h3 class="etapa-titulo">2. Personagem</h3>${campos}
+        <p class="muted">Sem jogo, a ficha fica como arquivo solto na biblioteca e pode ser movida depois.</p>
+        <div class="hub-acoes etapa-acoes"><button type="button" class="btn" data-voltar-etapa>← Voltar ao sistema</button></div></div>`,
     async dados => { await criarFichaRegistro(dados); await recarregar(true); }, "Criar personagem");
+  if (!jogoFixo) ligarEtapasModal();
 }
 async function criarFichaRegistro(dados, dadosExtra) {
-  if (!dados.jogoId || !jogoPorId(dados.jogoId)) throw new Error("Escolha o jogo de destino do personagem.");
-  const valores = { ...(dadosExtra || {}), nome_personagem: dados.nome, sistema: SISTEMA,
+  const jogo = dados.jogoId ? jogoPorId(dados.jogoId) : null;
+  if (dados.jogoId && !jogo) throw new Error("Jogo de destino não encontrado.");
+  const sistemaId = sistemaIdDe(jogo ? (jogo.sistemaId || jogo.sistema) : (dados.sistemaId || (dadosExtra || {}).sistema));
+  const valores = { ...(dadosExtra || {}), nome_personagem: dados.nome, sistema: sistemaId,
     classe: dados.classe || (dadosExtra || {}).classe || "", raca: dados.raca || (dadosExtra || {}).raca || "",
     nivel: Math.min(20, Math.max(1, parseInt(dados.nivel) || parseInt((dadosExtra || {}).nivel) || 1)),
-    jogo_id: dados.jogoId, origem_id: dados.origemId || (dadosExtra || {}).origem_id || "",
+    jogo_id: jogo ? jogo.id : "", origem_id: dados.origemId || (dadosExtra || {}).origem_id || "",
     criada_em: new Date().toISOString() };
   const item = await criarPlanilha("ficha", dados.nome, [["campo","valor"], ...Object.entries(valores)]);
-  const ficha = { id: item.id, nome: dados.nome, jogoId: dados.jogoId, raca: valores.raca, classe: valores.classe,
+  const ficha = { id: item.id, nome: dados.nome, jogoId: jogo ? jogo.id : "", sistema: sistemaId, raca: valores.raca, classe: valores.classe,
     nivel: valores.nivel, retrato: valores.retrato || "", arquivada: false, origemId: valores.origem_id,
     atividadeEm: new Date().toISOString(), dados: valores };
   estado.fichas.unshift(ficha);
-  const j = jogoPorId(dados.jogoId); if (j) j.atividadeEm = ficha.atividadeEm;
-  salvarMeta(); status(`Personagem “${dados.nome}” criado em ${j ? j.nome : "jogo"}.`);
+  if (jogo) jogo.atividadeEm = ficha.atividadeEm;
+  salvarMeta(); status(jogo ? `Personagem “${dados.nome}” criado em ${jogo.nome}.` : `Personagem “${dados.nome}” criado como ficha sem jogo.`);
   return ficha;
+}
+function modalMoverFicha(ficha) {
+  abrirModal(`Mover ${ficha.nome}`, `<div class="campos">
+    <label class="campo largo"><span>Destino</span><select name="jogoId">${opcoesJogos(ficha.jogoId || "", true)}</select></label></div>
+    <p class="muted">Mover só muda a pasta da ficha; o sistema continua ${esc(nomeSistema(ficha.sistema))}.</p>`,
+    async dados => {
+      ficha.jogoId = dados.jogoId || "";
+      ficha.dados = { ...(ficha.dados || {}), jogo_id: ficha.jogoId, sistema: sistemaIdDe(ficha.sistema) };
+      salvarMeta();
+      try { const { linhas, aba } = await lerLinhas(ficha.id, "ficha");
+        await gravarLinhas(ficha.id, "ficha", mesclarLinhas(linhas, { jogo_id: ficha.jogoId, sistema: sistemaIdDe(ficha.sistema) }), aba);
+      } catch (e) { /* overlay local já guarda o vínculo */ }
+      renderConteudo();
+      const destino = jogoPorId(ficha.jogoId);
+      status(destino ? `“${ficha.nome}” movida para ${destino.nome}.` : `“${ficha.nome}” agora é ficha sem jogo.`);
+    }, "Mover ficha");
 }
 function modalDuplicar(ficha) {
   abrirModal(`Duplicar ${ficha.nome}`, `<div class="campos">
     <label class="campo largo"><span>Nome da cópia</span><input name="nome" value="${esc(ficha.nome)} (cópia)"></label>
-    <label class="campo largo"><span>Jogo de destino *</span><select name="jogoId" required>${opcoesJogos(ficha.jogoId)}</select></label></div>
+    <label class="campo largo"><span>Jogo de destino</span><select name="jogoId">${opcoesJogos(ficha.jogoId || "", true)}</select></label></div>
     <p class="muted">A cópia é independente: alterar uma não muda a outra. A origem fica registrada.</p>`,
     async dados => {
       const { linhas } = await lerLinhas(ficha.id, "ficha");
@@ -1311,7 +1383,7 @@ async function salvarFichaAberta() {
   if (!String(novos.nome_personagem || "").trim()) return status("Dê um nome ao personagem.");
   criando = true; loading("Salvando a ficha…");
   try {
-    novos.jogo_id = fichaAberta.jogoId; novos.sistema = SISTEMA;
+    novos.jogo_id = fichaAberta.jogoId || ""; novos.sistema = sistemaIdDe(fichaAberta.sistema);
     novos.ficha_json = JSON.stringify(novos);
     const { linhas, aba } = await lerLinhas(fichaAberta.id, "ficha");
     await gravarLinhas(fichaAberta.id, "ficha", mesclarLinhas(linhas, novos), aba);
@@ -1336,7 +1408,7 @@ function agendarAutosave() {
 async function autosalvarFicha() {
   if (!fichaAberta || autosalvando) { if (fichaAberta) agendarAutosave(); return; }
   coletarFormFicha();
-  const f = fichaAberta, novos = { ...f.dados, jogo_id: f.jogoId, sistema: SISTEMA };
+  const f = fichaAberta, novos = { ...f.dados, jogo_id: f.jogoId || "", sistema: sistemaIdDe(f.sistema) };
   novos.ficha_json = JSON.stringify(novos);
   autosalvando = true; marcarAutosave("Salvando…");
   try {
@@ -1400,7 +1472,7 @@ async function importarArquivo(arquivo) {
     if (!jogosAtivos().length) { status("Crie um jogo primeiro para importar a ficha nele."); modalJogo(); return; }
     abrirModal("Importar ficha", `<p><b>${esc(f.nome || f.dados.nome_personagem)}</b> · ${esc([f.raca, f.classe].filter(Boolean).join(" · "))} · Nível ${f.nivel || 1}</p>
       <p class="muted">Sistema identificado: ${esc(pacote.sistema || "D&D 5.5")}${pacote.jogo ? ` · jogo de origem: ${esc(pacote.jogo)}` : ""}</p>
-      <div class="campos"><label class="campo largo"><span>Jogo de destino *</span><select name="jogoId" required>${opcoesJogos()}</select></label></div>`,
+      <div class="campos"><label class="campo largo"><span>Jogo de destino</span><select name="jogoId">${opcoesJogos("", true)}</select></label></div>`,
       async dados => {
         await criarFichaRegistro({ nome: f.nome || f.dados.nome_personagem, jogoId: dados.jogoId,
           classe: f.classe || "", raca: f.raca || "", nivel: f.nivel || 1 }, f.dados || {});
@@ -1524,6 +1596,8 @@ document.addEventListener("click", async e => {
   if (el = alvo("[data-vista]")) { vista = el.dataset.vista; jogoAberto = null; fichaAberta = null;
     filtros.busca = ""; filtros.sistema = ""; filtros.jogo = "";
     document.body.classList.remove("sidebar-aberta"); renderConteudo(); return; }
+  if (alvo("[data-voltar-biblioteca]")) { fichaAberta = null; jogoAberto = null; vista = "geral"; renderConteudo(); return; }
+  if (el = alvo("[data-mover-ficha]")) { const f = estado.fichas.find(x => x.id === el.dataset.moverFicha); if (f) return modalMoverFicha(f); }
   if (alvo("[data-novo-jogo]")) return modalJogo();
   if (el = alvo("[data-novo-personagem]")) return modalPersonagem(el.dataset.novoPersonagem || "");
   if (el = alvo("[data-editar-jogo]")) { e.stopPropagation(); return modalJogo(jogoPorId(el.dataset.editarJogo)); }

@@ -525,6 +525,41 @@ body.app-aberto #loading{background:rgba(17,19,24,.88);color:#f0f0f0}
  .faixa-stat{min-width:72px;padding:8px 10px}
  .campos{grid-template-columns:1fr}
 }
+
+/* ===== anti-vazamento + pastas/sistema (01/01/2027) ===== */
+*,*::before,*::after{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:clip}
+body.app-aberto{background:#111318}
+body.app-aberto>.wrap,body.app-aberto .wrap{max-width:none;width:100%;margin:0;padding:0}
+body.app-aberto #app,body.app-aberto .hub-shell{width:100%;max-width:none}
+body.app-aberto .hub-main{max-width:none;min-width:0}
+#app img,#app svg,#app video{max-width:100%}
+#app input,#app select,#app textarea,#hub-modal input,#hub-modal select,#hub-modal textarea{max-width:100%;min-width:0}
+.hub-main,.hub-card,.hub-card-corpo,.ficha-coluna,.ficha-painel,.painel-aba,.campo,.grade>*{min-width:0}
+.ficha-colunas{grid-template-columns:minmax(0,.72fr) minmax(0,1fr) minmax(0,1.3fr);width:100%}
+.ficha-grade{grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.grade{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.campos{grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))}
+.lista-fichas,.journal{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+.pericia-linha span,.hub-card-corpo h3,.hub-card-corpo p{overflow-wrap:anywhere}
+.capa-wrap{position:relative}
+.selo-sistema{position:absolute;top:10px;right:10px;z-index:2;background:rgba(17,19,24,.88);color:var(--hub-ouro);border:1px solid var(--hub-ouro);border-radius:8px;padding:3px 8px;font-family:Cinzel,serif;font-size:12px;font-weight:800;letter-spacing:.06em}
+.capa-pasta{position:relative;overflow:hidden}
+.marca-sistema{position:absolute;inset:auto -8px -22px auto;font-family:Cinzel,serif;font-size:74px;font-weight:800;color:rgba(198,154,84,.13);line-height:1;pointer-events:none}
+.pasta-jogo .capa{border-bottom:3px solid var(--hub-ouro)}
+.etapa-sistema{border:1px solid var(--hub-borda);border-radius:14px;padding:16px;margin:0;display:grid;gap:10px}
+.etapa-sistema legend,.etapa-titulo{font-family:Cinzel,serif;color:var(--hub-ouro);font-size:17px;font-weight:700;padding:0 6px}
+.etapa-titulo{margin:0 0 14px}
+.sistema-opcao{display:flex;align-items:center;gap:14px;background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:12px;padding:14px;cursor:pointer}
+.sistema-opcao:has(input:checked){border-color:var(--hub-ouro);box-shadow:0 0 0 2px rgba(198,154,84,.3)}
+.sistema-opcao input{width:auto;accent-color:var(--hub-ouro)}
+.sistema-opcao small{display:block;color:var(--hub-sec);margin-top:2px}
+.selo-sistema-grande{position:static;flex:none;font-size:15px;padding:8px 10px}
+.etapa-acoes{justify-content:flex-end;margin-top:16px}
+@media(min-width:1600px){.ficha-colunas{grid-template-columns:minmax(0,.68fr) minmax(0,1fr) minmax(0,1.35fr)}}
+@media(min-width:900px) and (max-width:1199px){.ficha-colunas{grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr)}.ficha-coluna:last-child{grid-column:1/-1}}
+@media(min-width:600px) and (max-width:899px){.ficha-colunas{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}.ficha-coluna:last-child{grid-column:1/-1}}
+@media(max-width:599px){.ficha-colunas{grid-template-columns:minmax(0,1fr)}.ficha-coluna:last-child{grid-column:auto}}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -620,4 +655,4 @@ body.app-aberto #loading{background:rgba(17,19,24,.88);color:#f0f0f0}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-layout-largo"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
+<script src="app.js?v=20270101-sistema-raca-v2"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
