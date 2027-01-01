@@ -807,6 +807,22 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
 #hub-modal .sistema-opcao:hover{border-color:var(--hub-ouro);background:#262c38}
 #hub-modal .sistema-opcao:has(input:checked){background:rgba(217,164,65,.14);color:var(--hub-texto)}
 #app .historico-rolagens li,#app .journal-notas li,#app .doca-pendencias li{color:var(--hub-texto)}
+
+/* pilha 5 itens (01/01/2027): retrato clicavel, guia de criacao, corte, nivel */
+button.ficha-hero-retrato{cursor:pointer;position:relative;padding:0;font:inherit}
+button.ficha-hero-retrato:hover{border-color:var(--hub-ouro);box-shadow:0 0 0 2px rgba(217,164,65,.35)}
+button.ficha-hero-retrato .retrato-editar{position:absolute;right:6px;bottom:6px;background:rgba(10,12,16,.82);color:var(--hub-ouro);border:1px solid var(--hub-ouro);border-radius:999px;font-size:11px;font-family:inherit;font-weight:700;padding:3px 8px;opacity:0;transition:opacity .15s}
+button.ficha-hero-retrato:hover .retrato-editar,button.ficha-hero-retrato:focus-visible .retrato-editar{opacity:1}
+.guia-progresso{height:10px;background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:999px;overflow:hidden;margin:8px 0 12px}
+.guia-progresso span{display:block;height:100%;background:linear-gradient(90deg,#b98a2e,var(--hub-ouro));transition:width .3s}
+.guia-topo{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.guia-topo h3{margin:0;flex:1}
+.guia-feitos{margin-top:10px}.guia-feitos summary{cursor:pointer;color:var(--hub-sec);font-size:13px}
+.guia-feitos ul{margin-top:8px}.guia-feitos li button{opacity:.75}
+.corte-area{display:grid;place-items:center;gap:10px;margin:12px 0}
+#corte-canvas{width:min(320px,80vw);height:min(320px,80vw);border:2px solid var(--hub-ouro);border-radius:14px;background:#14181f;cursor:grab;touch-action:none}
+#corte-canvas:active{cursor:grabbing}
+.nivel-resumo{background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:12px;padding:12px 14px;margin:10px 0;color:var(--hub-texto)}
+.nivel-resumo li{background:none;border:0;padding:2px 0}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -902,4 +918,4 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-contraste-modais-v12"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-pilha5-v13"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

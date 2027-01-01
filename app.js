@@ -1069,19 +1069,54 @@ function ataquesLista(d) {
 }
 function itensLista(d) { const l = jsonSeguro(d.itens_json, []); return Array.isArray(l) ? l : []; }
 function espacosLista(d) { const l = jsonSeguro(d.espacos_json, []); return Array.from({length:9},(_,i)=>({total:(l[i]||{}).total||"",usados:(l[i]||{}).usados||0})); }
-function pendenciasFicha(f) {
-  const d = f.dados || {}, p = [];
-  if (!d.retrato) p.push(["ficha","retrato","Sem retrato do personagem"]);
-  if (!d.subclasse && (parseInt(d.nivel)||1) >= 3) p.push(["ficha","subclasse","Subclasse não escolhida (nível 3+)"]);
-  if (!d.pv_maximo) p.push(["ficha","pv_maximo","PV máximos não definidos"]);
-  if (!d.classe_armadura) p.push(["ficha","classe_armadura","Classe de armadura não definida"]);
-  if (!ataquesLista(d).length) p.push(["ficha","","Nenhum ataque cadastrado"]);
-  if (!d.antecedente) p.push(["ficha","antecedente","Antecedente em branco"]);
-  const conjurador = ["Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Mago","Paladino","Patrulheiro"].includes(d.classe || f.classe);
-  if (conjurador && !espacosLista(d).some(e => parseInt(e.total) > 0)) p.push(["magias","","Espaços de magia não definidos"]);
-  if (conjurador && !d.magias_preparadas && !d.magias_conhecidas) p.push(["magias","magias_preparadas","Nenhuma magia preparada/conhecida"]);
-  if (!d.historia) p.push(["notas","historia","História do personagem em branco"]);
-  return p;
+const DADO_VIDA_CLASSE = {"Bárbaro":12,"Bardo":8,"Bruxo":8,"Clérigo":8,"Druida":8,"Feiticeiro":6,"Guerreiro":10,"Ladino":8,"Mago":6,"Monge":8,"Paladino":10,"Patrulheiro":10};
+const CONJURADORES = ["Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Mago","Paladino","Patrulheiro"];
+function itensGuiaFicha(f) {
+  const d = f.dados || {}, classe = d.classe || f.classe || "";
+  const conjurador = CONJURADORES.includes(classe);
+  const atributosOk = ATRIBUTOS.every(([k]) => d["atributo_" + k] !== undefined && d["atributo_" + k] !== "" && parseInt(d["atributo_" + k]) > 0);
+  const itens = [
+    ["ficha","nome_personagem","Nome do personagem", !!String(d.nome_personagem || f.nome || "").trim()],
+    ["ficha","raca","Espécie", !!(d.raca || f.raca)],
+    ["ficha","classe","Classe", !!classe],
+    ["ficha","nivel","Nível", (parseInt(d.nivel) || f.nivel || 0) >= 1],
+    ["ficha","","Atributos definidos (os seis valores)", atributosOk],
+    ["ficha","","Pelo menos uma perícia proficiente marcada", PERICIAS.some(p => d["pericia_" + p] === "sim")],
+    ["ficha","pv_maximo","PV máximos definidos", parseInt(d.pv_maximo) > 0],
+    ["ficha","classe_armadura","Classe de armadura definida", parseInt(d.classe_armadura) > 0],
+    ["ficha","","Pelo menos um ataque cadastrado", ataquesLista(d).some(a => String(a.nome || "").trim())],
+    ["ficha","antecedente","Antecedente", !!d.antecedente],
+    ["ficha","retrato","Retrato do personagem (clique no quadro do retrato)", !!d.retrato],
+    ["mochila","","Equipamento ou item na mochila", itensLista(d).some(i => String(i.nome || "").trim()) || !!d.equipamentos || !!d.armas],
+  ];
+  if ((parseInt(d.nivel) || f.nivel || 1) >= 3) itens.push(["ficha","subclasse","Subclasse escolhida (nível 3+)", !!d.subclasse]);
+  if (conjurador) {
+    itens.push(["magias","","Espaços de magia definidos", espacosLista(d).some(e => parseInt(e.total) > 0)]);
+    itens.push(["magias","magias_preparadas","Magias preparadas/conhecidas", !!(d.magias_preparadas || d.magias_conhecidas || d.truques)]);
+  }
+  itens.push(["notas","historia","História do personagem", !!d.historia]);
+  return itens.map(([aba,campoP,texto,ok]) => ({ aba, campo: campoP, texto, ok }));
+}
+function pendenciasFicha(f) { return itensGuiaFicha(f).filter(i => !i.ok).map(i => [i.aba, i.campo, i.texto]); }
+const guiaRecolhido = new Set();
+function guiaHtml(f) {
+  const itens = itensGuiaFicha(f), feitos = itens.filter(i => i.ok), pend = itens.filter(i => !i.ok);
+  const pct = itens.length ? Math.round(feitos.length / itens.length * 100) : 100;
+  const recolhido = guiaRecolhido.has(f.id) || pct === 100;
+  const li = i => `<li><button type="button" data-pendencia="${i.aba}:${i.campo}">${i.ok ? "✓ " : "○ "}${esc(i.texto)}</button></li>`;
+  return `<aside class="doca-pendencias" id="guia-criacao" aria-label="Guia de criação da ficha">
+    <div class="guia-topo"><h3>Guia de criação · ${pct}%</h3>
+      <span class="muted">${feitos.length} de ${itens.length} itens</span>
+      <button type="button" class="btn btn-mini" data-guia-alternar>${recolhido ? "Mostrar o que falta" : "Recolher guia"}</button></div>
+    <div class="guia-progresso" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    ${recolhido ? (pct === 100 ? '<p class="muted">Ficha completa ✓ O guia volta se algo ficar pendente.</p>' : "")
+      : `${pend.length ? `<p class="muted">Falta preencher (clique para ir ao campo):</p><ul>${pend.map(li).join("")}</ul>` : ""}
+         ${feitos.length ? `<details class="guia-feitos"><summary>Já preenchido (${feitos.length})</summary><ul>${feitos.map(li).join("")}</ul></details>` : ""}`}
+  </aside>`;
+}
+function atualizarGuia() {
+  const el = $("guia-criacao");
+  if (el && fichaAberta) { const tmp = document.createElement("div"); tmp.innerHTML = guiaHtml(fichaAberta); el.replaceWith(tmp.firstElementChild); }
 }
 function painel(titulo, corpo, classe) { return `<section class="ficha-painel ${classe||""}"><h3>${titulo}</h3>${corpo}</section>`; }
 function telaFicha(f) {
@@ -1096,7 +1131,6 @@ function telaFicha(f) {
   const pesoTotal = itens.reduce((s,i)=>s+(parseFloat(i.peso)||0)*(parseInt(i.qtd)||1),0);
   const moedas = ["pc","pp","pe","po","pl"].map(m=>parseInt(d["moeda_"+m])||0);
   const totalPO = moedas[0]/100 + moedas[1]/10 + moedas[2]/2 + moedas[3] + moedas[4]*10;
-  const pend = pendenciasFicha(f);
   const abaFichaHtml = `<div class="ficha-colunas">
     <div class="ficha-coluna ficha-coluna-atributos">
     ${painel("Atributos", `<div class="atributos-lista">
@@ -1212,13 +1246,14 @@ function telaFicha(f) {
   const paineis = { ficha: abaFichaHtml, magias: abaMagias, mochila: abaMochila, notas: abaNotas };
   return `${j ? `<button type="button" class="btn voltar" data-abrir-jogo="${esc(f.jogoId)}">← ${esc(j.nome)}</button>` : `<button type="button" class="btn voltar" data-voltar-biblioteca>← Biblioteca</button>`}
   <header class="ficha-hero" style="--cor-classe:${cor}">
-    <div class="ficha-hero-retrato">${d.retrato?`<img src="${esc(d.retrato)}" alt="">`:`<span>${esc((f.nome||"?").trim().charAt(0).toUpperCase())}</span>`}</div>
+    <button type="button" class="ficha-hero-retrato" data-editar-retrato title="Clique para adicionar ou trocar a imagem do personagem" aria-label="Editar retrato do personagem">${d.retrato?`<img src="${esc(d.retrato)}" alt="">`:`<span>${esc((f.nome||"?").trim().charAt(0).toUpperCase())}</span>`}<span class="retrato-editar">✎ imagem</span></button>
     <div class="ficha-hero-info"><p class="ficha-hero-eyebrow">${esc(classe||"Aventureiro")}${d.subclasse?" · "+esc(d.subclasse):""}</p>
       <h1>${esc(d.nome_personagem||f.nome)}</h1>
       <p>${esc([d.raca||f.raca,classe].filter(Boolean).join(" · "))} · Nível ${d.nivel||f.nivel||1} · ${esc(nomeSistema(f.sistema))}</p>
       <p class="meta">${j ? "📁 Jogo: <b>" + esc(j.nome) + "</b>" : "🗎 Ficha sem jogo"} · ${esc(nomeSistema(f.sistema))}${f.origemId?" · cópia de outra ficha":""}${d.antecedente?" · "+esc(d.antecedente):""}</p></div>
     <div class="hub-acoes"><span class="autosave-status" id="autosave-status" aria-live="polite">Salva automaticamente ao digitar</span>
     <button type="button" class="btn" id="salvar-ficha">Salvar agora</button>
+    <button type="button" class="btn" data-passar-nivel ${(parseInt(d.nivel)||f.nivel||1)>=20?"disabled":""}>⬆ Passar de nível</button>
     <button type="button" class="btn" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
     <button type="button" class="btn" data-exportar-ficha="${esc(f.id)}">Exportar JSON</button>
     <button type="button" class="btn" data-arquivar-ficha="${esc(f.id)}">Arquivar</button></div>
@@ -1242,11 +1277,7 @@ function telaFicha(f) {
     `<button type="button" role="tab" data-aba="${id}" class="${abaFicha===id?"ativa":""}">${rotulo}</button>`).join("")}</nav>
   <form id="form-ficha" class="painel-aba">${paineis[abaFicha]||paineis.ficha}</form>
   ${painelRolador(f.jogoId)}
-  <aside class="doca-pendencias" aria-label="Pendências da ficha">
-    <h3>Pendências ${pend.length?`(${pend.length})`:""}</h3>
-    ${pend.length?`<ul>${pend.map(([aba,campoP,texto])=>`<li><button type="button" data-pendencia="${aba}:${campoP}">${texto}</button></li>`).join("")}</ul>`
-      :'<p class="muted">Nada pendente. Ficha completa ✓</p>'}
-  </aside>
+  ${guiaHtml(f)}
   <p class="muted">Autosave ligado: alterações gravam sozinhas ${DEMO?"neste navegador (demo)":"na planilha da ficha, na sua conta Google"}.</p>`;
 }
 function renderConteudo(manterFocoBusca) {
@@ -1266,6 +1297,7 @@ function renderConteudo(manterFocoBusca) {
   ligarAutosave();
   document.querySelectorAll("[data-atributo]").forEach(inp => inp.oninput = () => { $("mod-" + inp.dataset.atributo).textContent = mod(inp.value); });
   atualizarSelecao();
+  sincronizarRota();
 }
 function atualizarSelecao() {
   // poda selecoes de itens que nao existem mais (excluidos/arquivados)
@@ -1466,7 +1498,7 @@ function modalPersonagem(jogoIdFixo) {
   const campos = `<div class="campos">
     <label class="campo largo"><span>Nome do personagem *</span><input name="nome" required></label>
     <label class="campo"><span>Espécie</span><select name="raca" required>${opcoesEspecies("")}</select></label>
-    <label class="campo"><span>Classe</span><select name="classe">${opcoesClasses()}</select></label>
+    <label class="campo"><span>Classe</span><select name="classe" required><option value="">Selecione a classe</option>${opcoesClasses()}</select></label>
     <label class="campo"><span>Nível</span><input name="nivel" type="number" min="1" max="20" value="1"></label>
     ${jogoFixo ? `<input type="hidden" name="jogoId" value="${esc(jogoFixo.id)}">
       <p class="muted campo largo">Sistema herdado do jogo: <b>${esc(nomeSistema(jogoFixo.sistemaId || jogoFixo.sistema))}</b> · 📁 ${esc(jogoFixo.nome)}</p>`
@@ -1479,10 +1511,12 @@ function modalPersonagem(jogoIdFixo) {
        <div data-etapa="2"><h3 class="etapa-titulo">2. Personagem</h3>${campos}
         <p class="muted">Sem jogo, a ficha fica como arquivo solto na biblioteca e pode ser movida depois.</p>
         <div class="hub-acoes etapa-acoes"><button type="button" class="btn" data-voltar-etapa>← Voltar ao sistema</button></div></div>`,
-    async dados => { await criarFichaRegistro(dados); await recarregar(true); }, "Criar personagem");
+    async dados => { const nova = await criarFichaRegistro(dados); await recarregar(true); await abrirFicha(nova.id); }, "Criar personagem");
   if (!jogoFixo) ligarEtapasModal();
 }
 async function criarFichaRegistro(dados, dadosExtra, silencioso) {
+  dados = { ...dados, nome: String(dados.nome || "").trim() };
+  if (!dados.nome) throw new Error("Dê um nome ao personagem.");
   const jogo = dados.jogoId ? jogoPorId(dados.jogoId) : null;
   if (dados.jogoId && !jogo) throw new Error("Jogo de destino não encontrado.");
   const sistemaId = sistemaIdDe(jogo ? (jogo.sistemaId || jogo.sistema) : (dados.sistemaId || (dadosExtra || {}).sistema));
@@ -1491,6 +1525,9 @@ async function criarFichaRegistro(dados, dadosExtra, silencioso) {
     nivel: Math.min(20, Math.max(1, parseInt(dados.nivel) || parseInt((dadosExtra || {}).nivel) || 1)),
     jogo_id: jogo ? jogo.id : "", origem_id: dados.origemId || (dadosExtra || {}).origem_id || "",
     criada_em: new Date().toISOString() };
+  delete valores.ficha_json;
+  if (!valores.dado_vida && DADO_VIDA_CLASSE[valores.classe]) valores.dado_vida = valores.nivel + "d" + DADO_VIDA_CLASSE[valores.classe];
+  if (!valores.bonus_proficiencia) valores.bonus_proficiencia = 2 + Math.floor((valores.nivel - 1) / 4);
   const item = await criarPlanilha("ficha", dados.nome, [["campo","valor"], ...Object.entries(valores)]);
   const ficha = { id: item.id, nome: dados.nome, jogoId: jogo ? jogo.id : "", sistema: sistemaId, raca: valores.raca, classe: valores.classe,
     nivel: valores.nivel, retrato: valores.retrato || "", arquivada: false, origemId: valores.origem_id,
@@ -1575,7 +1612,7 @@ function modalConvidar(jogo) {
 }
 
 // ---------- ações ficha ----------
-async function abrirFicha(id) {
+async function abrirFicha(id, aba) {
   const ficha = estado.fichas.find(f => f.id === id); if (!ficha) return;
   loading("Abrindo a ficha…");
   try {
@@ -1583,11 +1620,22 @@ async function abrirFicha(id) {
     const dados = { ...(ficha.dados || {}) };
     linhas.forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") dados[l[0]] = l[1]; });
     Object.assign(dados, jsonSeguro(dados.ficha_json, {}));
-    ficha.dados = dados; fichaAberta = ficha; jogoAberto = null; abaFicha = "ficha";
+    ficha.dados = dados; fichaAberta = ficha; jogoAberto = null; abaFicha = ABAS.some(([a]) => a === aba) ? aba : "ficha";
     renderConteudo(); window.scrollTo({ top: 0 });
   } catch (e) { status("Não consegui abrir a ficha: " + e.message); }
   finally { pararLoading(); }
 }
+function aplicarLimitesFicha(d) {
+  d.nivel = Math.min(20, Math.max(1, parseInt(d.nivel) || 1));
+  ATRIBUTOS.forEach(([k]) => { if (d["atributo_" + k] !== undefined && d["atributo_" + k] !== "")
+    d["atributo_" + k] = Math.min(30, Math.max(1, parseInt(d["atributo_" + k]) || 10)); });
+  if (parseInt(d.pv_maximo) > 0) d.pv_atual = Math.max(0, Math.min(parseInt(d.pv_maximo), parseInt(d.pv_atual) || 0));
+  const espacos = espacosLista(d);
+  espacos.forEach(e => { e.total = Math.max(0, parseInt(e.total) || 0); e.usados = Math.max(0, Math.min(e.total, parseInt(e.usados) || 0)); });
+  if (d.espacos_json) d.espacos_json = JSON.stringify(espacos);
+  return d;
+}
+function fichaJsonSeguro(novos) { const copia = { ...novos }; delete copia.ficha_json; delete copia.retrato; return JSON.stringify(copia); }
 async function salvarFichaAberta() {
   if (!fichaAberta || criando) return;
   // coleta a aba visível e mescla com o restante já carregado
@@ -1597,7 +1645,7 @@ async function salvarFichaAberta() {
   criando = true; loading("Salvando a ficha…");
   try {
     novos.jogo_id = fichaAberta.jogoId || ""; novos.sistema = sistemaIdDe(fichaAberta.sistema);
-    novos.ficha_json = JSON.stringify(novos);
+    aplicarLimitesFicha(novos); novos.ficha_json = fichaJsonSeguro(novos);
     const { linhas, aba } = await lerLinhas(fichaAberta.id, "ficha");
     await gravarLinhas(fichaAberta.id, "ficha", mesclarLinhas(linhas, novos), aba);
     if (!DEMO) await api(`https://www.googleapis.com/drive/v3/files/${fichaAberta.id}`,
@@ -1622,7 +1670,7 @@ async function autosalvarFicha() {
   if (!fichaAberta || autosalvando) { if (fichaAberta) agendarAutosave(); return; }
   coletarFormFicha();
   const f = fichaAberta, novos = { ...f.dados, jogo_id: f.jogoId || "", sistema: sistemaIdDe(f.sistema) };
-  novos.ficha_json = JSON.stringify(novos);
+  aplicarLimitesFicha(novos); novos.ficha_json = fichaJsonSeguro(novos);
   autosalvando = true; marcarAutosave("Salvando…");
   try {
     const { linhas, aba } = await lerLinhas(f.id, "ficha");
@@ -1642,9 +1690,9 @@ function ligarAutosave() {
       document.querySelectorAll(".magia-item").forEach(m => m.style.display = m.dataset.magiaNome.includes(q) ? "" : "none");
       return;
     }
-    coletarFormFicha(); atualizarDerivados(); agendarAutosave();
+    coletarFormFicha(); atualizarDerivados(); atualizarGuia(); agendarAutosave();
   });
-  form.addEventListener("change", () => { coletarFormFicha(); atualizarDerivados(); agendarAutosave(); });
+  form.addEventListener("change", () => { coletarFormFicha(); atualizarDerivados(); atualizarGuia(); agendarAutosave(); });
 }
 function atualizarDerivados() {
   if (!fichaAberta) return;
@@ -1867,7 +1915,7 @@ function iniciarRenomear(tipo, id) {
 async function duplicarFichaRegistro(ficha, destinoId, nome) {
   const { linhas } = await lerLinhas(ficha.id, "ficha");
   const extra = {}; linhas.forEach(l => { if (Array.isArray(l) && l[0] && l[0] !== "campo") extra[l[0]] = l[1]; });
-  delete extra.criada_em;
+  delete extra.criada_em; delete extra.ficha_json;
   return criarFichaRegistro({ nome: nome || ficha.nome + " (cópia)",
     jogoId: destinoId === undefined ? (ficha.jogoId || "") : destinoId,
     classe: ficha.classe, raca: ficha.raca, nivel: ficha.nivel, origemId: ficha.id }, extra, true);
@@ -2615,7 +2663,13 @@ document.addEventListener("click", async e => {
     if (!atuais.includes(nome)) atuais.push(nome);
     d.magias_preparadas = atuais.join("\n");
     status(`“${nome}” entrou nas magias preparadas.`); agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-editar-retrato]")) { coletarFormFicha(); return modalRetrato(fichaAberta); }
+  if (alvo("[data-passar-nivel]")) { coletarFormFicha(); return modalPassarNivel(fichaAberta); }
+  if (alvo("[data-guia-alternar]")) { coletarFormFicha();
+    if (guiaRecolhido.has(fichaAberta.id)) guiaRecolhido.delete(fichaAberta.id); else guiaRecolhido.add(fichaAberta.id);
+    return renderConteudo(); }
   if (el = alvo("[data-pendencia]")) { coletarFormFicha();
+    if (el.dataset.pendencia.endsWith(":retrato")) return modalRetrato(fichaAberta);
     const [aba, campoP] = el.dataset.pendencia.split(":");
     abaFicha = aba; renderConteudo();
     const alvoCampo = campoP && document.querySelector(`[name="${campoP}"]`);
@@ -2856,6 +2910,255 @@ document.addEventListener("keydown", async e => {
   }
 });
 
+
+// ---------- pilha 5 itens: rota hash, retrato com corte, passar de nivel ----------
+// Rota: site estatico no GitHub Pages nao tem servidor para caminho limpo
+// (refresh em /ficha/x daria 404), entao hash routing: #/ficha/<id>-<slug>,
+// #/mesa/<id>-<slug>, #/biblioteca[/vista]. O id estavel manda; o slug e
+// legivel e pode mudar ao renomear sem quebrar link antigo.
+const slugDe = nome => String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "sem-nome";
+let aplicandoRota = false;
+function rotaDaVista() {
+  if (fichaAberta) return `#/ficha/${fichaAberta.id}-${slugDe(fichaAberta.nome)}${abaFicha !== "ficha" ? "/" + abaFicha : ""}`;
+  if (jogoAberto) return `#/mesa/${jogoAberto.id}-${slugDe(jogoAberto.nome)}`;
+  return vista === "geral" ? "#/biblioteca" : `#/biblioteca/${vista}`;
+}
+function sincronizarRota(replace) {
+  if (aplicandoRota || !$("app") || $("app").classList.contains("hidden")) return;
+  const alvoRota = rotaDaVista();
+  if (location.hash === alvoRota) return;
+  const mesmoItem = /^#\/(ficha|mesa)\/([^/]+)/.exec(location.hash || "") &&
+    (location.hash.includes(fichaAberta ? fichaAberta.id : jogoAberto ? jogoAberto.id : "\0"));
+  if (replace || mesmoItem) history.replaceState(null, "", alvoRota);
+  else location.hash = alvoRota;
+  document.title = fichaAberta ? `${fichaAberta.nome} · Fichas RPG`
+    : jogoAberto ? `${jogoAberto.nome} · Mesa · Fichas RPG` : "Fichas RPG";
+}
+function itemDaRota(segmento, itens) {
+  if (!segmento) return null;
+  const dec = decodeURIComponent(segmento);
+  return itens.filter(i => dec === i.id || dec.startsWith(i.id + "-"))
+    .sort((a, b) => b.id.length - a.id.length)[0] || null;
+}
+async function aplicarRota() {
+  const m = /^#\/(biblioteca|ficha|jogo|mesa)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(location.hash || "");
+  if (!m || !$("app") || $("app").classList.contains("hidden")) return false;
+  if (location.hash === rotaDaVista() && $("hub-conteudo").innerHTML) return true; // ja estamos nela (push nosso)
+  aplicandoRota = true;
+  try {
+    if (m[1] === "ficha") {
+      const f = itemDaRota(m[2], estado.fichas);
+      if (!f) { status("Ficha do link não encontrada nesta conta/biblioteca."); fichaAberta = null; jogoAberto = null; vista = "geral"; renderConteudo(); return true; }
+      await abrirFicha(f.id, m[3]);
+    } else if (m[1] === "jogo" || m[1] === "mesa") {
+      const j = itemDaRota(m[2], estado.jogos);
+      if (!j) { status("Jogo do link não encontrado nesta conta/biblioteca."); jogoAberto = null; fichaAberta = null; vista = "geral"; renderConteudo(); return true; }
+      jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 });
+    } else {
+      fichaAberta = null; jogoAberto = null;
+      vista = ["geral","jogos","compartilhados","fichas","arquivados"].includes(m[2]) ? m[2] : "geral";
+      renderConteudo();
+    }
+    return true;
+  } finally { aplicandoRota = false; sincronizarRota(true); }
+}
+window.addEventListener("hashchange", () => { if (!aplicandoRota) aplicarRota(); });
+
+// Retrato com corte: upload ou URL, arrastar + zoom, previa no canvas.
+// Salva data URL reduzida (<= ~45 mil caracteres, limite de celula do
+// Sheets); logado vai na planilha da ficha, sem Drive separado por ora.
+function modalRetrato(f) {
+  if (!f) return;
+  const estadoCorte = { img: null, zoom: 1, ox: 0, oy: 0, remover: false, urlOriginal: "", contaminada: false };
+  abrirModal("Imagem do personagem", `<div class="campos">
+    <label class="campo largo"><span>Enviar imagem do aparelho</span><input type="file" id="retrato-arquivo" accept="image/*"></label>
+    <label class="campo largo"><span>Ou cole o endereço (URL) da imagem</span>
+      <span style="display:flex;gap:8px"><input id="retrato-url" placeholder="https://…" value="${/^https?:/.test(f.dados.retrato || "") ? esc(f.dados.retrato) : ""}">
+      <button type="button" class="btn" id="retrato-carregar-url">Carregar</button></span></label></div>
+    <div class="corte-area"><canvas id="corte-canvas" width="320" height="320" aria-label="Prévia do corte do retrato"></canvas>
+    <label class="campo" style="width:min(320px,80vw)"><span>Zoom</span><input type="range" id="corte-zoom" min="1" max="3" step="0.01" value="1"></label>
+    <p class="muted" style="margin:0">Arraste a imagem para escolher a parte que fica dentro do quadro.</p></div>
+    <div class="hub-acoes"><button type="button" class="btn perigo" id="retrato-remover">Remover imagem</button></div>
+    <p class="muted">${DEMO ? "Demo: a imagem cortada fica salva neste navegador." : "A imagem cortada é reduzida e salva na planilha da ficha, na sua conta Google."}</p>`,
+    async () => {
+      coletarFormFicha();
+      if (estadoCorte.remover) { f.dados.retrato = ""; }
+      else if (estadoCorte.img) {
+        let salvo = "";
+        try {
+          const canvas = $("corte-canvas");
+          salvo = canvas.toDataURL("image/jpeg", 0.82);
+          for (const [tam, q] of [[256, 0.75], [192, 0.68], [160, 0.62]]) {
+            if (salvo.length <= 45000) break;
+            const c2 = document.createElement("canvas"); c2.width = c2.height = tam;
+            c2.getContext("2d").drawImage(canvas, 0, 0, tam, tam);
+            salvo = c2.toDataURL("image/jpeg", q);
+          }
+        } catch (e) { salvo = estadoCorte.urlOriginal; } // URL sem CORS: guarda o endereco
+        if (!salvo) throw new Error("Não consegui preparar a imagem. Tente enviar o arquivo.");
+        f.dados.retrato = salvo;
+      } else {
+        const url = ($("retrato-url") || {}).value.trim();
+        if (url) f.dados.retrato = url;
+        else if (!f.dados.retrato) throw new Error("Envie uma imagem ou cole uma URL primeiro.");
+      }
+      f.retrato = f.dados.retrato || "";
+      salvarMeta(); agendarAutosave(); renderConteudo();
+      status(f.retrato ? "Retrato atualizado." : "Retrato removido.");
+    }, "Salvar imagem");
+  const canvas = $("corte-canvas"), ctx = canvas.getContext("2d");
+  const desenhar = () => {
+    ctx.fillStyle = "#14181f"; ctx.fillRect(0, 0, 320, 320);
+    if (!estadoCorte.img) {
+      ctx.fillStyle = "#c69a54"; ctx.font = "700 90px Georgia"; ctx.textAlign = "center";
+      ctx.fillText(estadoCorte.remover ? "✕" : (f.nome || "?").trim().charAt(0).toUpperCase(), 160, 190);
+      return;
+    }
+    const img = estadoCorte.img, base = Math.max(320 / img.width, 320 / img.height) * estadoCorte.zoom;
+    const w = img.width * base, h = img.height * base;
+    estadoCorte.ox = Math.min(0, Math.max(320 - w, estadoCorte.ox));
+    estadoCorte.oy = Math.min(0, Math.max(320 - h, estadoCorte.oy));
+    ctx.drawImage(img, estadoCorte.ox, estadoCorte.oy, w, h);
+  };
+  const carregar = (src, urlOriginal) => {
+    const img = new Image();
+    if (/^https?:/.test(src)) img.crossOrigin = "anonymous";
+    img.onload = () => { estadoCorte.img = img; estadoCorte.remover = false; estadoCorte.zoom = 1;
+      const base = Math.max(320 / img.width, 320 / img.height);
+      estadoCorte.ox = (320 - img.width * base) / 2; estadoCorte.oy = (320 - img.height * base) / 2;
+      const z = $("corte-zoom"); if (z) z.value = "1";
+      desenhar(); };
+    img.onerror = () => {
+      if (img.crossOrigin) { const img2 = new Image();
+        img2.onload = () => { estadoCorte.img = img2; estadoCorte.contaminada = true; estadoCorte.remover = false; desenhar();
+          status("Essa URL não permite corte aqui; ao salvar, guardo o endereço da imagem."); };
+        img2.onerror = () => status("Não consegui carregar essa imagem.");
+        img2.src = src; return; }
+      status("Não consegui carregar essa imagem.");
+    };
+    estadoCorte.urlOriginal = urlOriginal || "";
+    img.src = src;
+  };
+  if (f.dados.retrato) carregar(f.dados.retrato, /^https?:/.test(f.dados.retrato) ? f.dados.retrato : "");
+  else desenhar();
+  $("retrato-arquivo").onchange = e => {
+    const arq = e.target.files[0]; if (!arq) return;
+    const leitor = new FileReader();
+    leitor.onload = () => carregar(leitor.result, "");
+    leitor.readAsDataURL(arq);
+  };
+  $("retrato-carregar-url").onclick = () => {
+    const url = $("retrato-url").value.trim();
+    if (url) carregar(url, url); else status("Cole a URL da imagem primeiro.");
+  };
+  $("corte-zoom").oninput = e => {
+    const novo = parseFloat(e.target.value) || 1, razao = novo / estadoCorte.zoom;
+    estadoCorte.ox = 160 - (160 - estadoCorte.ox) * razao;
+    estadoCorte.oy = 160 - (160 - estadoCorte.oy) * razao;
+    estadoCorte.zoom = novo; desenhar();
+  };
+  $("retrato-remover").onclick = () => { estadoCorte.remover = true; estadoCorte.img = null; desenhar();
+    status("Imagem marcada para remover. Confirme em Salvar imagem."); };
+  let arrastando = null;
+  canvas.addEventListener("pointerdown", e => { arrastando = { x: e.clientX, y: e.clientY, ox: estadoCorte.ox, oy: estadoCorte.oy };
+    canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", e => { if (!arrastando) return;
+    const escala = 320 / canvas.getBoundingClientRect().width;
+    estadoCorte.ox = arrastando.ox + (e.clientX - arrastando.x) * escala;
+    estadoCorte.oy = arrastando.oy + (e.clientY - arrastando.y) * escala;
+    desenhar(); });
+  ["pointerup", "pointercancel"].forEach(ev => canvas.addEventListener(ev, () => arrastando = null));
+}
+
+// Passar de nivel (generico correto com o que o app conhece das classes)
+const ESPACOS_CONJURADOR_COMPLETO = [[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+const ESPACOS_MEIO_CONJURADOR = [[2],[2],[3],[3],[4,2],[4,2],[4,3],[4,3],[4,3,2],[4,3,2],[4,3,3],[4,3,3],[4,3,3,1],[4,3,3,1],[4,3,3,2],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2]];
+function espacosParaNivel(classe, nivel) {
+  if (["Bardo","Clérigo","Druida","Feiticeiro","Mago"].includes(classe)) return ESPACOS_CONJURADOR_COMPLETO[nivel - 1] || [];
+  if (["Paladino","Patrulheiro"].includes(classe)) return ESPACOS_MEIO_CONJURADOR[nivel - 1] || [];
+  if (classe === "Bruxo") {
+    const qtd = nivel >= 17 ? 4 : nivel >= 11 ? 3 : nivel >= 2 ? 2 : 1;
+    const circulo = Math.min(5, Math.ceil(nivel / 2));
+    return Array.from({ length: circulo }, (_, i) => i === circulo - 1 ? qtd : 0);
+  }
+  return null;
+}
+function modalPassarNivel(f) {
+  if (!f) return;
+  coletarFormFicha();
+  const d = f.dados, nivelAtual = Math.min(20, Math.max(1, parseInt(d.nivel) || f.nivel || 1));
+  if (nivelAtual >= 20) { status("Nível máximo (20) já alcançado."); return; }
+  const novo = nivelAtual + 1, classe = d.classe || f.classe || "";
+  const dadoConhecido = DADO_VIDA_CLASSE[classe] || parseInt(String(d.dado_vida || "").match(/d(\d+)/)?.[1]) || 8;
+  const con = modNum(d.atributo_constituicao);
+  const profNova = 2 + Math.floor((novo - 1) / 4), profAtual = bonusProficiencia(f);
+  const espacosNovos = espacosParaNivel(classe, novo);
+  let rolagem = null;
+  abrirModal(`Passar para o nível ${novo}`, `<div class="campos">
+    <label class="campo"><span>Classe</span><input value="${esc(classe || "—")}" disabled></label>
+    <label class="campo"><span>Dado de vida</span><select name="dado_vida_nivel">
+      ${[6,8,10,12].map(x => `<option value="${x}"${x === dadoConhecido ? " selected" : ""}>d${x}</option>`).join("")}</select></label>
+    <label class="campo largo"><span>PV do novo nível</span><select name="modo_pv" id="nivel-modo-pv">
+      <option value="media">Média do dado + Constituição (${fmtMod(con)})</option>
+      <option value="rolagem">Rolar o dado + Constituição (${fmtMod(con)})</option></select></label></div>
+    <div class="hub-acoes"><button type="button" class="btn" id="nivel-rolar">🎲 Rolar dado de vida</button>
+      <b id="nivel-resultado" aria-live="polite"></b></div>
+    <div class="nivel-resumo"><b>${esc(f.nome)} · nível ${nivelAtual} → ${novo}</b><ul>
+      <li>PV máximos: ${parseInt(d.pv_maximo) || "—"} → <span id="nivel-pv-previa">calcular ao confirmar</span></li>
+      <li>Bônus de proficiência: ${fmtMod(profAtual)} → ${fmtMod(profNova)}</li>
+      ${espacosNovos ? `<li>Espaços de magia (${classe === "Bruxo" ? "pacto" : "tabela da classe"}): ${espacosNovos.map((t, i) => t ? `${i + 1}º: ${t}` : "").filter(Boolean).join(" · ") || "—"}</li>` : ""}
+      ${novo === 3 ? "<li>Confira a subclasse da classe neste nível.</li>" : ""}
+      ${[4,8,12,16,19].includes(novo) ? "<li>Nível de melhoria de atributo ou talento: escolha e anote na ficha (o app não aplica sozinho).</li>" : ""}
+    </ul><p class="muted" style="margin:6px 0 0">Características novas da classe não são aplicadas automaticamente: o catálogo do app só conhece dado de vida e espaços. Anote em Características de classe.</p></div>`,
+    async dados => {
+      const dado = parseInt(dados.dado_vida_nivel) || dadoConhecido;
+      const basePv = dados.modo_pv === "rolagem"
+        ? (rolagem !== null && rolagem.dado === dado ? rolagem.valor : 1 + Math.floor(Math.random() * dado))
+        : Math.floor(dado / 2) + 1;
+      const ganho = Math.max(1, basePv + con);
+      const antes = JSON.parse(JSON.stringify(f.dados));
+      const nivelAntes = f.nivel;
+      d.nivel = novo; f.nivel = novo;
+      if (parseInt(d.pv_maximo) > 0) { d.pv_maximo = parseInt(d.pv_maximo) + ganho; d.pv_atual = (parseInt(d.pv_atual) || 0) + ganho; }
+      else { d.pv_maximo = ganho; d.pv_atual = ganho; }
+      d.bonus_proficiencia = profNova;
+      d.dado_vida = `${novo}d${dado}`;
+      if (espacosNovos) {
+        const atuais = espacosLista(d);
+        d.espacos_json = JSON.stringify(Array.from({ length: 9 }, (_, i) => ({
+          total: espacosNovos[i] || 0, usados: Math.min(parseInt(atuais[i].usados) || 0, espacosNovos[i] || 0) })));
+      }
+      const historico = jsonSeguro(d.historico_niveis, []);
+      historico.push({ de: nivelAtual, para: novo, ganhoPv: ganho, modo: dados.modo_pv, em: new Date().toISOString() });
+      d.historico_niveis = JSON.stringify(historico);
+      d.anotacoes = [d.anotacoes, `Subiu para o nível ${novo} (+${ganho} PV, proficiência ${fmtMod(profNova)}).`].filter(Boolean).join("\n");
+      registrarDesfazer(`passar ${f.nome} para o nível ${novo}`, () => {
+        f.dados = antes; f.nivel = nivelAntes; agendarAutosave(); renderConteudo();
+      });
+      agendarAutosave(); renderConteudo();
+      mostrarToastDesfazer(`${f.nome} agora é nível ${novo} (+${ganho} PV).`, () => desfazerUltimaAcao());
+    }, `Confirmar nível ${novo}`);
+  const previa = () => {
+    const dado = parseInt(document.querySelector("[name=dado_vida_nivel]").value) || dadoConhecido;
+    const modo = $("nivel-modo-pv").value;
+    const basePv = modo === "rolagem" ? (rolagem && rolagem.dado === dado ? rolagem.valor : null) : Math.floor(dado / 2) + 1;
+    const el = $("nivel-pv-previa");
+    if (el) el.textContent = basePv === null ? "role o dado" :
+      `${(parseInt(d.pv_maximo) || 0) + Math.max(1, basePv + con)} (+${Math.max(1, basePv + con)})`;
+  };
+  $("nivel-rolar").onclick = () => {
+    const dado = parseInt(document.querySelector("[name=dado_vida_nivel]").value) || dadoConhecido;
+    rolagem = { dado, valor: 1 + Math.floor(Math.random() * dado) };
+    $("nivel-modo-pv").value = "rolagem";
+    $("nivel-resultado").textContent = `d${dado} = ${rolagem.valor} (${fmtMod(con)} CON → +${Math.max(1, rolagem.valor + con)} PV)`;
+    previa();
+  };
+  $("nivel-modo-pv").onchange = previa;
+  document.querySelector("[name=dado_vida_nivel]").onchange = previa;
+  previa();
+}
+
 // ---------- entrada / login (padrão existente) ----------
 async function mostrarApp() {
   document.body.classList.add("app-aberto");
@@ -2867,7 +3170,7 @@ async function mostrarApp() {
   $("app").classList.remove("hidden");
   window.scrollTo({ top: 0 });
   loading("Rolando os dados…");
-  try { await carregarEstado(); processarConviteLink(); renderConteudo(); }
+  try { await carregarEstado(); processarConviteLink(); if (!(await aplicarRota())) { renderConteudo(); sincronizarRota(true); } }
   catch (e) { status("Não consegui carregar sua biblioteca: " + e.message); }
   finally { pararLoading(); }
 }
