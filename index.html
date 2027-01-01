@@ -728,6 +728,13 @@ body.caixa-selecao-ativa{user-select:none;-webkit-user-select:none;cursor:crossh
 body.caixa-selecao-ativa .exp-item{cursor:crosshair}
 .dica-caixa-selecao{font-size:12.5px;color:var(--hub-sec)}
 @media(hover:none){.dica-caixa-selecao{display:none}}
+/* loading anti-duplicado no modal de criacao */
+.spinner-modal{display:inline-block;width:16px;height:16px;margin-right:8px;vertical-align:-3px;
+  border-radius:50%;border:2px solid rgba(23,19,16,.3);border-top-color:#171310;
+  animation:spinner-modal-gira .7s linear infinite}
+@keyframes spinner-modal-gira{to{transform:rotate(360deg)}}
+#hub-modal button:disabled,#hub-modal input:disabled,#hub-modal select:disabled,#hub-modal textarea:disabled{opacity:.6;cursor:not-allowed}
+#hub-modal .btn-carregando{cursor:wait}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -823,4 +830,4 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-caixa-selecao-v7"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-menu-vazio-v8"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

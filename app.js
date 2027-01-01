@@ -1273,7 +1273,20 @@ async function recarregar(manter) {
 }
 
 // ---------- modais ----------
+// Anti-duplicado: uma confirmacao = uma criacao. Enter repetido, clique
+// duplo ou Enter segurado nao criam varios iguais (bug relatado pelo Thiago).
+let modalEnviando = false;
+function rotuloCarregando(rotulo) {
+  const r = String(rotulo || "Salvar");
+  if (/^Criar/i.test(r)) return "Criando...";
+  if (/^Duplicar/i.test(r)) return "Duplicando...";
+  if (/^Mover/i.test(r)) return "Movendo...";
+  if (/^Enviar/i.test(r)) return "Enviando...";
+  if (/^Salvar/i.test(r)) return "Salvando...";
+  return "Aguarde...";
+}
 function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar) {
+  if (modalEnviando) return; // nao troca o modal no meio de uma criacao
   const fundo = $("hub-modal");
   fundo.innerHTML = `<div class="modal hub-modal-caixa" role="dialog" aria-modal="true">
     <button type="button" class="modal-fechar" data-fechar-modal aria-label="Fechar">✕</button>
@@ -1284,12 +1297,35 @@ function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar) {
   fundo.classList.remove("hidden");
   fundo.querySelectorAll("[data-fechar-modal]").forEach(b => b.onclick = fecharModal);
   fundo.onclick = e => { if (e.target === fundo) fecharModal(); };
-  $("hub-modal-form").onsubmit = async e => { e.preventDefault();
-    const dados = Object.fromEntries(new FormData(e.target).entries());
-    try { await aoEnviar(dados); fecharModal(); } catch (err) { status(err.message); } };
+  const form = $("hub-modal-form");
+  form.addEventListener("keydown", e => { if (modalEnviando && e.key === "Enter") e.preventDefault(); });
+  form.onsubmit = async e => { e.preventDefault();
+    if (modalEnviando) return; // Enter repetido/clique duplo: ignora
+    modalEnviando = true;
+    const dados = Object.fromEntries(new FormData(form).entries());
+    const enviar = form.querySelector("button[type='submit']");
+    const rotuloOriginal = enviar ? enviar.innerHTML : "";
+    const controles = [...fundo.querySelectorAll("input,select,textarea,button")];
+    const jaDesabilitados = new Set(controles.filter(c => c.disabled));
+    controles.forEach(c => { c.disabled = true; });
+    if (enviar) { enviar.classList.add("btn-carregando"); enviar.setAttribute("aria-busy", "true");
+      enviar.innerHTML = `<span class="spinner-modal" aria-hidden="true"></span>${rotuloCarregando(rotuloEnviar)}`; }
+    form.setAttribute("aria-busy", "true");
+    try { await aoEnviar(dados); modalEnviando = false; fecharModal(); }
+    catch (err) {
+      modalEnviando = false;
+      controles.forEach(c => { c.disabled = jaDesabilitados.has(c); });
+      if (enviar) { enviar.classList.remove("btn-carregando"); enviar.removeAttribute("aria-busy");
+        enviar.innerHTML = rotuloOriginal; }
+      form.removeAttribute("aria-busy");
+      status(err.message);
+    } };
   const primeiro = fundo.querySelector("input,select,textarea"); if (primeiro) primeiro.focus();
 }
-function fecharModal() { $("hub-modal").classList.add("hidden"); $("hub-modal").innerHTML = ""; }
+function fecharModal() {
+  if (modalEnviando) return; // nao fecha (nem por Esc/clique fora) criando
+  $("hub-modal").classList.add("hidden"); $("hub-modal").innerHTML = "";
+}
 const opcoesSistemas = sel => SISTEMAS_CATALOGO.map(s => `<option value="${s.id}"${s.id === sistemaIdDe(sel) ? " selected" : ""}>${s.nome}</option>`).join("");
 function campoSistemaEtapa(sel) {
   return `<fieldset class="etapa-sistema"><legend>1. Sistema</legend>
@@ -1659,6 +1695,16 @@ function destinosMoverHTML(ficha) {
   return item("", "Sem jogo") + jogosAtivos().map(j => item(j.id, j.nome)).join("");
 }
 function opcoesMenuContexto(tipo, id) {
+  if (tipo === "vazio") {
+    const temSelecao = jogosSelecionados.size || fichasSelecionadas.size;
+    return `<div class="ctx-cabeca"><span class="ctx-cabeca-icone">📁</span><b>Biblioteca</b>
+      <button type="button" class="ctx-fechar" data-fechar-ctx aria-label="Fechar">✕</button></div>
+      <button type="button" role="menuitem" data-novo-jogo>Novo jogo</button>
+      <button type="button" role="menuitem" data-novo-personagem="">Novo personagem</button>
+      <div class="ctx-sep"></div>
+      <button type="button" role="menuitem" data-selecionar-todos-menu>Selecionar todos</button>
+      ${temSelecao ? `<button type="button" role="menuitem" data-limpar-selecao-menu>Limpar seleção</button>` : ""}`;
+  }
   if (tipo === "selecao") {
     return `<div class="ctx-cabeca"><b>${fichasSelecionadas.size} ficha(s) selecionada(s)</b>
       <button type="button" class="ctx-fechar" data-fechar-ctx aria-label="Fechar">✕</button></div>
@@ -1733,10 +1779,26 @@ function ligarArrastoFolha(m) {
   m.addEventListener("pointerup", soltar);
   m.addEventListener("pointercancel", soltar);
 }
+function areaVaziaBiblioteca(e) {
+  if (jogoAberto || fichaAberta || !["geral", "jogos", "fichas"].includes(vista)) return false;
+  const conteudo = $("hub-conteudo");
+  if (!conteudo || !conteudo.contains(e.target)) return false;
+  if (e.target.closest(".exp-item,[data-ctx-tipo],button,input,select,textarea,a,label," +
+      "#menu-contexto,#barra-selecao,.filtros,.selecao-barra,.hub-topo,.indicadores,.convite,.zona-sem-jogo"))
+    return false;
+  return !!(e.target.closest(".grade-explorador,section,.vazio") || e.target === conteudo);
+}
 document.addEventListener("contextmenu", e => {
-  const item = e.target.closest("[data-ctx-tipo]"); if (!item) return;
-  e.preventDefault();
-  abrirMenuContexto(item.dataset.ctxTipo, item.dataset.ctxId, e.clientX, e.clientY, false);
+  const item = e.target.closest("[data-ctx-tipo]");
+  if (item) {
+    e.preventDefault();
+    abrirMenuContexto(item.dataset.ctxTipo, item.dataset.ctxId, e.clientX, e.clientY, false);
+    return;
+  }
+  if (areaVaziaBiblioteca(e)) { // botao direito no vazio: novo jogo/personagem
+    e.preventDefault();
+    abrirMenuContexto("vazio", "", e.clientX, e.clientY, false);
+  }
 });
 document.addEventListener("pointerdown", e => {
   if (menuCtxAberto && !e.target.closest("#menu-contexto") && !e.target.closest("[data-menu-explorador]"))
@@ -1747,13 +1809,15 @@ let toqueLongo = null;
 document.addEventListener("pointerdown", e => {
   if (e.pointerType === "mouse") return;
   const item = e.target.closest("[data-ctx-tipo]");
-  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha],[data-selecionar-jogo],input,button:not([data-ctx-tipo])")) return;
+  if (e.target.closest("[data-menu-explorador],[data-selecionar-ficha],[data-selecionar-jogo],input,button:not([data-ctx-tipo])")) return;
+  if (!item && !areaVaziaBiblioteca(e)) return;
   const x0 = e.clientX, y0 = e.clientY;
   toqueLongo = { item, x0, y0, timer: setTimeout(() => {
     toqueLongo = null;
     suprimirCliqueAte = Date.now() + 600;
     if (navigator.vibrate) navigator.vibrate(15);
-    abrirMenuContexto(item.dataset.ctxTipo, item.dataset.ctxId, x0, y0, true);
+    if (item) abrirMenuContexto(item.dataset.ctxTipo, item.dataset.ctxId, x0, y0, true);
+    else abrirMenuContexto("vazio", "", x0, y0, true);
   }, 500) };
 });
 document.addEventListener("pointermove", e => {
@@ -1806,6 +1870,7 @@ document.addEventListener("drop", async e => {
 // sem modificador substitui. Clique simples em area vazia limpa a selecao.
 // So mouse/caneta: no toque, arrastar na area vazia continua rolando a pagina.
 let caixaSelecao = null;
+let ancoraSelecao = null; // ultimo item clicado/selecionado (padrao Windows p/ Shift)
 function sincronizarSelecaoVisual() {
   document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]").forEach(item => {
     const tipo = item.dataset.ctxTipo, id = item.dataset.ctxId;
@@ -1931,7 +1996,44 @@ document.addEventListener("click", async e => {
     abrirMenuContexto(tipo, id, r.right - 230, r.bottom + 4, window.innerWidth <= 760);
     return;
   }
+  // Ctrl/Cmd+clique alterna selecao sem abrir; Shift+clique seleciona o
+  // intervalo desde a ancora; Shift+Ctrl soma o intervalo (padrao Windows)
+  const itemMod = alvo(".exp-item[data-ctx-tipo]");
+  if (itemMod && (e.ctrlKey || e.metaKey || e.shiftKey) &&
+      !alvo("[data-menu-explorador],[data-selecionar-ficha],[data-selecionar-jogo],button,input,label")) {
+    e.preventDefault();
+    const tipo = itemMod.dataset.ctxTipo, id = itemMod.dataset.ctxId;
+    if (tipo !== "jogo" && tipo !== "ficha") { status("Jogo compartilhado não entra na seleção."); return; }
+    if (e.shiftKey && ancoraSelecao) {
+      const itens = [...document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]")]
+        .filter(x => ["jogo", "ficha"].includes(x.dataset.ctxTipo));
+      const iAncora = itens.findIndex(x => x.dataset.ctxTipo === ancoraSelecao.tipo && x.dataset.ctxId === ancoraSelecao.id);
+      const iAtual = itens.indexOf(itemMod);
+      if (iAncora >= 0 && iAtual >= 0) {
+        if (!(e.ctrlKey || e.metaKey)) { jogosSelecionados.clear(); fichasSelecionadas.clear(); }
+        itens.slice(Math.min(iAncora, iAtual), Math.max(iAncora, iAtual) + 1).forEach(x => {
+          (x.dataset.ctxTipo === "jogo" ? jogosSelecionados : fichasSelecionadas).add(x.dataset.ctxId);
+        });
+        sincronizarSelecaoVisual(); return;
+      }
+    }
+    const conjunto = tipo === "jogo" ? jogosSelecionados : fichasSelecionadas;
+    if (conjunto.has(id)) conjunto.delete(id); else conjunto.add(id);
+    ancoraSelecao = { tipo, id };
+    sincronizarSelecaoVisual(); return;
+  }
   if (alvo("[data-fechar-ctx]")) return fecharMenuContexto();
+  if (alvo("[data-selecionar-todos-menu]")) {
+    document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]").forEach(item => {
+      if (item.dataset.ctxTipo === "jogo") jogosSelecionados.add(item.dataset.ctxId);
+      else if (item.dataset.ctxTipo === "ficha") fichasSelecionadas.add(item.dataset.ctxId);
+    });
+    fecharMenuContexto(); sincronizarSelecaoVisual(); return;
+  }
+  if (alvo("[data-limpar-selecao-menu]")) {
+    jogosSelecionados.clear(); fichasSelecionadas.clear();
+    fecharMenuContexto(); sincronizarSelecaoVisual(); return;
+  }
   if (el = alvo("[data-alternar-mover]")) {
     const sub = el.parentElement.querySelector(".ctx-submenu");
     const abrir = sub.classList.contains("hidden");
@@ -2170,8 +2272,8 @@ document.addEventListener("click", async e => {
     abaFicha = el.dataset.aba; return renderConteudo(); }
   if (alvo("[data-voltar-jogos]")) { jogoAberto = null; vista = "jogos"; return renderConteudo(); }
   if (el = alvo("[data-selecionar-ficha],[data-selecionar-jogo]")) return;
-  if (el = alvo("[data-abrir-ficha]")) return abrirFicha(el.dataset.abrirFicha);
-  if (el = alvo("[data-abrir-jogo]")) { const j = jogoPorId(el.dataset.abrirJogo);
+  if (el = alvo("[data-abrir-ficha]")) { ancoraSelecao = { tipo: "ficha", id: el.dataset.abrirFicha }; return abrirFicha(el.dataset.abrirFicha); }
+  if (el = alvo("[data-abrir-jogo]")) { ancoraSelecao = { tipo: "jogo", id: el.dataset.abrirJogo }; const j = jogoPorId(el.dataset.abrirJogo);
     if (j) { jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 }); } return; }
 });
 document.addEventListener("change", e => {
@@ -2179,12 +2281,14 @@ document.addEventListener("change", e => {
   if (caixaJogo) {
     if (caixaJogo.checked) jogosSelecionados.add(caixaJogo.dataset.selecionarJogo);
     else jogosSelecionados.delete(caixaJogo.dataset.selecionarJogo);
+    ancoraSelecao = { tipo: "jogo", id: caixaJogo.dataset.selecionarJogo };
     const item = caixaJogo.closest(".exp-item");
     if (item) item.classList.toggle("exp-selecionado", caixaJogo.checked);
     atualizarSelecao(); return;
   }
   const caixa = e.target.closest("[data-selecionar-ficha]"); if (!caixa) return;
   if (caixa.checked) fichasSelecionadas.add(caixa.dataset.selecionarFicha); else fichasSelecionadas.delete(caixa.dataset.selecionarFicha);
+  ancoraSelecao = { tipo: "ficha", id: caixa.dataset.selecionarFicha };
   const itemFicha = caixa.closest(".exp-item");
   if (itemFicha) itemFicha.classList.toggle("exp-selecionado", caixa.checked);
   atualizarSelecao();
