@@ -561,7 +561,7 @@ function telaGeral() {
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
       ${jogos.length ? `<div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
-        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>` : ""}
+        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>` : ""}
       <div class="zona-sem-jogo" data-soltar-sem-jogo aria-hidden="true">📄 Solte aqui para deixar a ficha sem jogo</div>
       ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item, false, true) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
@@ -577,7 +577,7 @@ function telaJogos() {
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
       <button type="button" id="arquivar-jogos-selecionados" disabled>Arquivar selecionados</button>
       <button type="button" id="excluir-jogos-selecionados" disabled>Excluir selecionados</button>
-      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
+      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
     ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j, false, true)).join("")}</div>`
       : vazio("Nenhum jogo encontrado", "Ajuste a busca ou crie um novo jogo.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}`;
 }
@@ -598,7 +598,7 @@ function telaFichas() {
     ${barraFiltros(true)}
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
       <button type="button" id="excluir-selecionadas" disabled>Excluir selecionadas</button>
-      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
+      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Ctrl+A seleciona tudo · arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
     ${fichas.length ? `<div class="grade grade-explorador">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
       : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
     <input type="file" id="importar-arquivo" accept="application/json,.json" class="hidden">`;
@@ -2347,6 +2347,32 @@ document.addEventListener("keydown", e => {
     }
   }
   if (e.key === "Escape") fecharModal();
+  // Ctrl/Cmd+A seleciona todos os itens visiveis da biblioteca (respeita
+  // busca/filtro porque le a grade renderizada; pastas e fichas cada uma
+  // no seu grupo, compartilhado fora). Digitando, com modal aberto ou
+  // editando ficha/mesa, nao intercepta: seleciona o texto normalmente.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+      String(e.key || "").toLowerCase() === "a") {
+    const digitandoA = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "") ||
+      (e.target && e.target.isContentEditable) ||
+      /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "") ||
+      (document.activeElement && document.activeElement.isContentEditable);
+    const modalAbertoA = !$("hub-modal").classList.contains("hidden");
+    const naBibliotecaA = !jogoAberto && !fichaAberta &&
+      ["geral", "jogos", "fichas"].includes(vista) &&
+      !$("app").classList.contains("hidden");
+    if (!digitandoA && !modalAbertoA && naBibliotecaA) {
+      e.preventDefault();
+      fecharMenuContexto();
+      jogosSelecionados.clear(); fichasSelecionadas.clear();
+      document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]").forEach(item => {
+        if (item.dataset.ctxTipo === "jogo") jogosSelecionados.add(item.dataset.ctxId);
+        else if (item.dataset.ctxTipo === "ficha") fichasSelecionadas.add(item.dataset.ctxId);
+      });
+      sincronizarSelecaoVisual();
+      return;
+    }
+  }
   // Delete arquiva os selecionados; Shift+Delete exclui permanente
   // (sempre com modal de confirmacao). So na biblioteca, nunca digitando,
   // com modal aberto ou editando ficha/mesa.
