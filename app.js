@@ -216,44 +216,81 @@ const ICONE = {
 const icone = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE[n] || ""}</svg>`;
 
 // ---------- componentes ----------
-function capaJogo(j) {
+function iconePasta(j) {
   const sis = sistemaPorId(sistemaIdDe(j.sistemaId || j.sistema));
-  const selo = `<span class="selo-sistema" title="Sistema: ${esc(sis.nome)}">${esc(sis.sigla)}</span>`;
-  return j.capa ? `<div class="capa-wrap"><img class="capa" src="${esc(j.capa)}" alt="">${selo}</div>`
-    : `<div class="capa capa-vazia capa-pasta"><span class="marca-sistema" aria-hidden="true">${esc(sis.sigla)}</span>${icone("jogos")}<span>${esc(sis.nome)}</span>${selo}</div>`;
+  const capa = j.capa ? `<img class="exp-pasta-capa" src="${esc(j.capa)}" alt="">` : "";
+  return `<span class="exp-icone exp-icone-pasta" aria-hidden="true">
+    <svg viewBox="0 0 120 96" role="img" aria-label="Pasta">
+      <defs>
+        <linearGradient id="pasta-fundo" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#8a5a1d"/><stop offset="1" stop-color="#6e4513"/>
+        </linearGradient>
+        <linearGradient id="pasta-frente" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#e0a83e"/><stop offset=".55" stop-color="#c98f27"/><stop offset="1" stop-color="#a96f16"/>
+        </linearGradient>
+      </defs>
+      <path d="M6 22a6 6 0 0 1 6-6h30l10 12h56a6 6 0 0 1 6 6v8H6z" fill="url(#pasta-fundo)"/>
+      <path d="M4 38a6 6 0 0 1 6-6h100a6 6 0 0 1 6 6v42a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="url(#pasta-frente)"/>
+      <path d="M4 44h112" stroke="rgba(255,235,190,.45)" stroke-width="2"/>
+    </svg>
+    ${capa}
+    <span class="exp-marca-agua">${esc(sis.sigla)}</span>
+    <span class="exp-selo" title="Sistema: ${esc(sis.nome)}">${esc(sis.sigla)}</span>
+  </span>`;
 }
-function retratoFicha(f) {
-  return f.retrato ? `<img class="retrato" src="${esc(f.retrato)}" alt="">`
-    : `<div class="retrato retrato-vazio">${esc((f.nome || "?").trim().charAt(0).toUpperCase())}</div>`;
+function iconeArquivo(f) {
+  const sis = sistemaPorId(sistemaIdDe(f.sistema));
+  const dentro = f.retrato
+    ? `<img class="exp-arquivo-retrato" src="${esc(f.retrato)}" alt="">`
+    : `<span class="exp-arquivo-inicial">${esc((f.nome || "?").trim().charAt(0).toUpperCase())}</span>`;
+  return `<span class="exp-icone exp-icone-arquivo" aria-hidden="true">
+    <svg viewBox="0 0 84 104" role="img" aria-label="Arquivo">
+      <defs>
+        <linearGradient id="folha" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f4ead2"/><stop offset="1" stop-color="#d9c9a3"/>
+        </linearGradient>
+      </defs>
+      <path d="M14 4h38l20 20v70a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="url(#folha)"/>
+      <path d="M52 4v18a2 2 0 0 0 2 2h18z" fill="#b7a37c"/>
+      <path d="M52 4l20 20H54a2 2 0 0 1-2-2z" fill="#cbb98f"/>
+    </svg>
+    ${dentro}
+    <span class="exp-arquivo-linhas" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="exp-selo exp-selo-arquivo" title="Sistema: ${esc(sis.nome)}">${esc(sis.sigla)}</span>
+  </span>`;
+}
+function menuExplorador(nome, botoes) {
+  return `<button type="button" class="exp-menu-btn" data-menu-explorador aria-haspopup="true" aria-label="Ações de ${esc(nome)}">⋯</button>
+    <div class="exp-menu" role="menu">${botoes}</div>`;
 }
 function cardJogo(j, compartilhado) {
   const qtd = compartilhado ? (j.participantes || 1) : fichasDoJogo(j.id).length;
-  return `<article class="hub-card jogo-card pasta-jogo" data-abrir-jogo="${esc(j.id)}" tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}">
-    ${capaJogo(j)}
-    <div class="hub-card-corpo"><h3>${esc(j.nome)}</h3>
-    <p class="muted">${esc(j.sistema || "")}${j.edicao ? " · " + esc(j.edicao) : ""}</p>
-    <p class="meta">${compartilhado ? `${qtd} participante(s) · ${esc(j.papel || "Jogador")}` : `${qtd} personagem(ns)`} · ${fmtData(j.atividadeEm)}</p>
-    <span class="selo ${compartilhado ? "selo-azul" : ""}">${compartilhado ? "Compartilhado" : esc(j.visibilidade || "privado")}</span>
-    ${compartilhado ? "" : `<div class="acoes-card">
+  const sis = sistemaPorId(sistemaIdDe(j.sistemaId || j.sistema));
+  return `<article class="exp-item exp-pasta" data-abrir-jogo="${esc(j.id)}" tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)}">
+    ${compartilhado ? "" : menuExplorador(j.nome, `
       <button type="button" data-editar-jogo="${esc(j.id)}">Editar</button>
       <button type="button" data-arquivar-jogo="${esc(j.id)}">Arquivar</button>
-      <button type="button" class="perigo" data-excluir-jogo="${esc(j.id)}">Excluir</button></div>`}
-    </div></article>`;
+      <button type="button" class="perigo" data-excluir-jogo="${esc(j.id)}">Excluir</button>`)}
+    ${iconePasta(j)}
+    <div class="exp-nome">${esc(j.nome)}</div>
+    <div class="exp-meta">${esc(sis.nome)} · ${compartilhado ? `${qtd} participante(s)` : `${qtd} personagem(ns)`}</div>
+    ${compartilhado ? `<div class="exp-meta">Compartilhado · ${esc(j.papel || "Jogador")}</div>` : ""}
+  </article>`;
 }
 function cardFicha(f, comSelecao) {
   const j = jogoPorId(f.jogoId);
-  return `<article class="hub-card ficha-card arquivo-ficha" data-abrir-ficha="${esc(f.id)}" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}">
-    ${retratoFicha(f)}
-    <div class="hub-card-corpo"><h3>${esc(f.nome)}${f.origemId ? ' <span class="selo" title="Duplicada de outra ficha">cópia</span>' : ""}</h3>
-    <p class="muted">${esc([f.raca, f.classe].filter(Boolean).join(" · ") || "—")} · Nível ${f.nivel || 1}</p>
-    <p class="meta">${j ? "📁 " + esc(j.nome) : "🗎 Ficha sem jogo"} · ${esc(nomeSistema(f.sistema))}</p>
-    <div class="acoes-card">
-      ${comSelecao ? `<label class="sel-ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}"${fichasSelecionadas.has(f.id) ? " checked" : ""}> selecionar</label>` : ""}
+  return `<article class="exp-item exp-arquivo" data-abrir-ficha="${esc(f.id)}" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)}">
+    ${comSelecao ? `<label class="exp-selecionar" title="Selecionar ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}"${fichasSelecionadas.has(f.id) ? " checked" : ""} aria-label="Selecionar ${esc(f.nome)}"></label>` : ""}
+    ${menuExplorador(f.nome, `
       <button type="button" data-mover-ficha="${esc(f.id)}">Mover</button>
       <button type="button" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
       <button type="button" data-exportar-ficha="${esc(f.id)}">Exportar</button>
-      <button type="button" data-arquivar-ficha="${esc(f.id)}">Arquivar</button>
-    </div></div></article>`;
+      <button type="button" data-arquivar-ficha="${esc(f.id)}">Arquivar</button>`)}
+    ${iconeArquivo(f)}
+    <div class="exp-nome">${esc(f.nome)}${f.origemId ? ' <span class="selo" title="Duplicada de outra ficha">cópia</span>' : ""}</div>
+    <div class="exp-meta">${esc([f.raca, f.classe].filter(Boolean).join(" · ") || "—")} · Nível ${f.nivel || 1}</div>
+    <div class="exp-meta">${j ? esc(j.nome) : "Sem jogo"}</div>
+  </article>`;
 }
 const vazio = (titulo, texto, acao) => `<div class="vazio"><div class="vazio-icone">${icone("dado")}</div><h3>${titulo}</h3><p>${texto}</p>${acao || ""}</div>`;
 function barraFiltros(comJogo) {
@@ -513,8 +550,9 @@ function telaGeral() {
   const jogos = aplicarFiltros(jogosAtivos());
   const soltas = aplicarFiltros(fichasAtivas().filter(f => !f.jogoId), true);
   const recentes = aplicarFiltros(fichasAtivas(), true).slice(0, 4);
-  const itens = [...jogos.map(j => ({ tipo: "jogo", item: j })), ...soltas.map(f => ({ tipo: "ficha", item: f }))]
-    .sort((a, b) => String(b.item.atividadeEm || "").localeCompare(String(a.item.atividadeEm || "")));
+  const porAtividade = (a, b) => String(b.atividadeEm || "").localeCompare(String(a.atividadeEm || ""));
+  const itens = [...[...jogos].sort(porAtividade).map(j => ({ tipo: "jogo", item: j })),
+                 ...[...soltas].sort(porAtividade).map(f => ({ tipo: "ficha", item: f }))];
   return `<header class="hub-topo"><div><h1>Minha biblioteca</h1><p class="muted">Jogos são pastas; fichas sem jogo são arquivos soltos. O selo na pasta mostra o sistema.</p></div>
     <div class="hub-acoes"><button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>
     <button type="button" class="btn" data-novo-personagem>+ Criar personagem</button></div></header>
@@ -528,10 +566,10 @@ function telaGeral() {
         <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
-      ${itens.length ? `<div class="grade">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item) : cardFicha(x.item)).join("")}</div>`
+      ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
     <section><h2 class="hub-h2">Personagens recentes</h2>
-      ${recentes.length ? `<div class="grade">${recentes.map(f => cardFicha(f)).join("")}</div>`
+      ${recentes.length ? `<div class="grade grade-explorador">${recentes.map(f => cardFicha(f)).join("")}</div>`
         : vazio("Nenhum personagem ainda", "Crie um personagem dentro de um jogo ou como arquivo solto.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}</section>`;
 }
 function telaJogos() {
@@ -539,7 +577,7 @@ function telaJogos() {
   return `<header class="hub-topo"><div><h1>Meus jogos</h1><p class="muted">Cada jogo é um diretório de personagens.</p></div>
     <div class="hub-acoes"><button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button></div></header>
     ${barraFiltros(false)}
-    ${jogos.length ? `<div class="grade">${jogos.map(j => cardJogo(j)).join("")}</div>`
+    ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j)).join("")}</div>`
       : vazio("Nenhum jogo encontrado", "Ajuste a busca ou crie um novo jogo.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}`;
 }
 function telaCompartilhados() {
@@ -548,7 +586,7 @@ function telaCompartilhados() {
       ${estado.convites.map(c => `<div class="convite"><div><b>${esc(c.jogoNome)}</b><p class="muted">${esc(c.sistema || "")} · de ${esc(c.de || "")}</p></div>
       <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
       <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
-    ${estado.compartilhados.length ? `<div class="grade">${estado.compartilhados.map(j => cardJogo(j, true)).join("")}</div>`
+    ${estado.compartilhados.length ? `<div class="grade grade-explorador">${estado.compartilhados.map(j => cardJogo(j, true)).join("")}</div>`
       : vazio("Nada compartilhado ainda", "Quando um mestre convidar você e você aceitar, o jogo aparece aqui. Sem backend próprio, convites reais chegam pelo compartilhamento do Google Drive.")}`;
 }
 function telaFichas() {
@@ -560,7 +598,7 @@ function telaFichas() {
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
       <button type="button" id="excluir-selecionadas" disabled>Excluir selecionadas</button>
       <span class="muted" id="selecao-contagem"></span></div>
-    ${fichas.length ? `<div class="grade">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
+    ${fichas.length ? `<div class="grade grade-explorador">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
       : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
     <input type="file" id="importar-arquivo" accept="application/json,.json" class="hidden">`;
 }
@@ -693,7 +731,7 @@ function abaJournal(j, fichas) {
   return `<section aria-label="Fichas do jogo"><h3 class="lateral-h3">Personagens</h3>
     ${fichas.length ? `<div class="lateral-fichas">${fichas.map(f => `
       <button type="button" class="lateral-ficha" data-abrir-ficha="${esc(f.id)}">
-        <span class="avatar-circulo avatar-personagem">${f.retrato ? `<img src="${esc(f.retrato)}" alt="">` : esc((f.nome || "?").trim().charAt(0).toUpperCase())}</span>
+        <span class="lateral-arquivo-icone" aria-hidden="true"><svg viewBox="0 0 84 104"><path d="M14 4h38l20 20v70a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="#e8dcbc"/><path d="M52 4l20 20H54a2 2 0 0 1-2-2z" fill="#b7a37c"/></svg>${f.retrato ? `<img src="${esc(f.retrato)}" alt="">` : `<b>${esc((f.nome || "?").trim().charAt(0).toUpperCase())}</b>`}</span>
         <span><b>${esc(f.nome)}</b><small class="muted">${esc([f.raca, f.classe].filter(Boolean).join(" · "))} · Nível ${f.nivel || 1}</small></span>
       </button>`).join("")}</div>`
       : `<p class="muted">Nenhum personagem ainda.</p>
@@ -1515,6 +1553,13 @@ async function excluirRegistro(tipo, id) {
 document.addEventListener("click", async e => {
   const alvo = sel => e.target.closest(sel);
   let el;
+  if (el = alvo("[data-menu-explorador]")) {
+    const item = el.closest(".exp-item"), jaAberto = item.classList.contains("menu-aberto");
+    document.querySelectorAll(".exp-item.menu-aberto").forEach(x => x.classList.remove("menu-aberto"));
+    if (!jaAberto) item.classList.add("menu-aberto");
+    return;
+  }
+  if (!alvo(".exp-menu")) document.querySelectorAll(".exp-item.menu-aberto").forEach(x => x.classList.remove("menu-aberto"));
   if (el = alvo("[data-rolar-dado]")) {
     rolagemQtd = Math.min(100, Math.max(1, parseInt(($("rolag-qtd") || {}).value) || 1));
     rolagemMod = parseInt(($("rolag-mod") || {}).value) || 0;
