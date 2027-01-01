@@ -719,6 +719,15 @@ body.arrastando-ficha .zona-sem-jogo{display:block}
 .toast-desfazer{margin-left:6px;min-height:36px;padding:6px 14px;border-radius:9px;cursor:pointer;
   border:1px solid #e0a83e;background:rgba(217,164,65,.18);color:#f0c66d;font-weight:800}
 @media(max-width:640px){.exp-menu-btn{opacity:1}}
+/* selecao por caixa (rubber band, igual Windows Explorer) */
+.grade-explorador{min-height:140px}
+.caixa-selecao-retangulo{position:fixed;z-index:120;pointer-events:none;border-radius:4px;
+  border:1px solid #e0a83e;background:rgba(217,164,65,.18);
+  box-shadow:0 0 0 1px rgba(224,168,62,.35)}
+body.caixa-selecao-ativa{user-select:none;-webkit-user-select:none;cursor:crosshair}
+body.caixa-selecao-ativa .exp-item{cursor:crosshair}
+.dica-caixa-selecao{font-size:12.5px;color:var(--hub-sec)}
+@media(hover:none){.dica-caixa-selecao{display:none}}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -814,4 +823,4 @@ body.arrastando-ficha .zona-sem-jogo{display:block}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-selecao-jogos-v6"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-caixa-selecao-v7"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

@@ -561,7 +561,7 @@ function telaGeral() {
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
       ${jogos.length ? `<div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
-        <span class="muted" id="selecao-jogos-contagem"></span></div>` : ""}
+        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma).</span></div>` : ""}
       <div class="zona-sem-jogo" data-soltar-sem-jogo aria-hidden="true">📄 Solte aqui para deixar a ficha sem jogo</div>
       ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item, false, true) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
@@ -577,7 +577,7 @@ function telaJogos() {
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
       <button type="button" id="arquivar-jogos-selecionados" disabled>Arquivar selecionados</button>
       <button type="button" id="excluir-jogos-selecionados" disabled>Excluir selecionados</button>
-      <span class="muted" id="selecao-jogos-contagem"></span></div>
+      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma).</span></div>
     ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j, false, true)).join("")}</div>`
       : vazio("Nenhum jogo encontrado", "Ajuste a busca ou crie um novo jogo.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}`;
 }
@@ -598,7 +598,7 @@ function telaFichas() {
     ${barraFiltros(true)}
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
       <button type="button" id="excluir-selecionadas" disabled>Excluir selecionadas</button>
-      <span class="muted" id="selecao-contagem"></span></div>
+      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma).</span></div>
     ${fichas.length ? `<div class="grade grade-explorador">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
       : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
     <input type="file" id="importar-arquivo" accept="application/json,.json" class="hidden">`;
@@ -1798,6 +1798,124 @@ document.addEventListener("drop", async e => {
   if (!alvo || !ficha) return;
   e.preventDefault();
   await moverFichaPara(ficha, alvo.dataset.soltarJogo || "", true);
+});
+
+// ---------- selecao por caixa (rubber band, igual Windows Explorer) ----------
+// Mousedown em area vazia da grade + arrastar desenha retangulo e seleciona
+// ao vivo pastas/fichas tocadas. Ctrl/Cmd/Shift soma a selecao existente;
+// sem modificador substitui. Clique simples em area vazia limpa a selecao.
+// So mouse/caneta: no toque, arrastar na area vazia continua rolando a pagina.
+let caixaSelecao = null;
+function sincronizarSelecaoVisual() {
+  document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]").forEach(item => {
+    const tipo = item.dataset.ctxTipo, id = item.dataset.ctxId;
+    const sel = tipo === "jogo" ? jogosSelecionados.has(id)
+      : tipo === "ficha" ? fichasSelecionadas.has(id) : false;
+    item.classList.toggle("exp-selecionado", sel);
+    const caixa = item.querySelector("[data-selecionar-jogo],[data-selecionar-ficha]");
+    if (caixa) caixa.checked = sel;
+  });
+  atualizarSelecao();
+}
+function areaCaixaSelecao(e) {
+  if (jogoAberto || fichaAberta || !["geral", "jogos", "fichas"].includes(vista)) return null;
+  if (e.button !== 0 || e.pointerType === "touch") return null;
+  const conteudo = $("hub-conteudo");
+  if (!conteudo || !conteudo.contains(e.target)) return null;
+  if (e.target.closest(".exp-item,[data-ctx-tipo],button,input,select,textarea,a,label," +
+      "#menu-contexto,#barra-selecao,.filtros,.selecao-barra,.hub-topo,.indicadores,.convite,.vazio,.zona-sem-jogo"))
+    return null;
+  const grade = e.target.closest(".grade-explorador");
+  if (grade) return grade;
+  if (e.target === conteudo) return conteudo;
+  const secao = e.target.closest("section");
+  if (secao && secao.querySelector(".grade-explorador")) return secao;
+  return null;
+}
+function desenharCaixaSelecao() {
+  const c = caixaSelecao; if (!c) return;
+  const x1 = Math.min(c.x0, c.x1), x2 = Math.max(c.x0, c.x1);
+  const y1 = Math.min(c.y0, c.y1), y2 = Math.max(c.y0, c.y1);
+  if (c.retangulo) {
+    c.retangulo.style.left = x1 + "px"; c.retangulo.style.top = y1 + "px";
+    c.retangulo.style.width = (x2 - x1) + "px"; c.retangulo.style.height = (y2 - y1) + "px";
+  }
+  const jogos = new Set(c.baseJogos), fichas = new Set(c.baseFichas);
+  document.querySelectorAll("#hub-conteudo .exp-item[data-ctx-tipo]").forEach(item => {
+    const tipo = item.dataset.ctxTipo;
+    if (tipo !== "jogo" && tipo !== "ficha") return; // compartilhado fora da selecao
+    const r = item.getBoundingClientRect();
+    if (r.right < x1 || r.left > x2 || r.bottom < y1 || r.top > y2) return;
+    (tipo === "jogo" ? jogos : fichas).add(item.dataset.ctxId);
+  });
+  jogosSelecionados.clear(); jogos.forEach(id => jogosSelecionados.add(id));
+  fichasSelecionadas.clear(); fichas.forEach(id => fichasSelecionadas.add(id));
+  sincronizarSelecaoVisual();
+}
+function encerrarCaixaSelecao(cancelar) {
+  const c = caixaSelecao; if (!c) return;
+  caixaSelecao = null;
+  if (c.rolagemTimer) clearInterval(c.rolagemTimer);
+  if (c.retangulo) c.retangulo.remove();
+  document.body.classList.remove("caixa-selecao-ativa");
+  if (cancelar) { // Esc: volta a selecao de antes do arrasto
+    jogosSelecionados.clear(); c.antesJogos.forEach(id => jogosSelecionados.add(id));
+    fichasSelecionadas.clear(); c.antesFichas.forEach(id => fichasSelecionadas.add(id));
+    sincronizarSelecaoVisual();
+  }
+}
+document.addEventListener("pointerdown", e => {
+  if (caixaSelecao || !areaCaixaSelecao(e)) return;
+  const somar = e.ctrlKey || e.metaKey || e.shiftKey;
+  caixaSelecao = {
+    x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY,
+    arrastou: false, somar, retangulo: null, rolagemTimer: null,
+    antesJogos: new Set(jogosSelecionados), antesFichas: new Set(fichasSelecionadas),
+    baseJogos: somar ? new Set(jogosSelecionados) : new Set(),
+    baseFichas: somar ? new Set(fichasSelecionadas) : new Set(),
+  };
+});
+document.addEventListener("pointermove", e => {
+  const c = caixaSelecao; if (!c || e.pointerType === "touch") return;
+  c.x1 = e.clientX; c.y1 = e.clientY;
+  if (!c.arrastou && Math.hypot(c.x1 - c.x0, c.y1 - c.y0) < 4) return;
+  if (!c.arrastou) {
+    c.arrastou = true;
+    c.retangulo = document.createElement("div");
+    c.retangulo.className = "caixa-selecao-retangulo";
+    c.retangulo.setAttribute("aria-hidden", "true");
+    document.body.appendChild(c.retangulo);
+    document.body.classList.add("caixa-selecao-ativa");
+    // rolagem automatica perto das bordas, redesenhando com o mouse parado
+    c.rolagemTimer = setInterval(() => {
+      if (!caixaSelecao) return;
+      const margem = 44, passo = 18;
+      let dy = 0;
+      if (c.y1 < margem) dy = -passo;
+      else if (c.y1 > window.innerHeight - margem) dy = passo;
+      if (dy) { window.scrollBy(0, dy); desenharCaixaSelecao(); }
+    }, 50);
+  }
+  e.preventDefault(); // sem selecionar texto durante o arrasto
+  desenharCaixaSelecao();
+});
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, e => {
+  const c = caixaSelecao; if (!c || e.pointerType === "touch") return;
+  const foiArrasto = c.arrastou, somar = c.somar;
+  encerrarCaixaSelecao(false);
+  if (ev === "pointercancel") return;
+  if (foiArrasto) {
+    suprimirCliqueAte = Date.now() + 300; // soltar sobre um item nao abre o item
+  } else if (!somar && (jogosSelecionados.size || fichasSelecionadas.size)) {
+    // clique simples em area vazia limpa a selecao (padrao Windows)
+    jogosSelecionados.clear(); fichasSelecionadas.clear();
+    sincronizarSelecaoVisual();
+  }
+}));
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && caixaSelecao && caixaSelecao.arrastou) {
+    e.preventDefault(); encerrarCaixaSelecao(true);
+  }
 });
 
 // ---------- eventos globais do hub ----------
