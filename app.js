@@ -1642,15 +1642,24 @@ async function mostrarApp() {
 }
 $("sair").onclick = () => {
   localStorage.removeItem("fichas_google_autorizado");
+  localStorage.removeItem("fichas_google_token");
   if (renovacaoTimer) clearTimeout(renovacaoTimer);
   if (token && window.google) google.accounts.oauth2.revoke(token);
   token = null; location.href = location.pathname;
 };
 $("alternar-sidebar").onclick = () => document.body.classList.toggle("sidebar-recolhida");
 $("abrir-sidebar").onclick = () => document.body.classList.toggle("sidebar-aberta");
-function agendarRenovacao() {
+function agendarRenovacao(expiraEm) {
   if (renovacaoTimer) clearTimeout(renovacaoTimer);
-  renovacaoTimer = setTimeout(() => { if (tokenClient) tokenClient.requestAccessToken({ prompt: "" }); }, 50 * 60 * 1000);
+  const ms = Math.max(60 * 1000, (expiraEm || Date.now() + 3600 * 1000) - Date.now() - 5 * 60 * 1000);
+  renovacaoTimer = setTimeout(() => { if (tokenClient) tokenClient.requestAccessToken({ prompt: "" }); }, ms);
+}
+function tokenSalvoValido() {
+  try {
+    const t = JSON.parse(localStorage.getItem("fichas_google_token") || "null");
+    if (t && t.access_token && t.expira_em > Date.now() + 2 * 60 * 1000) return t;
+  } catch (e) {}
+  return null;
 }
 if (DEMO) { mostrarApp().then(() => status("Modo demo: nada sai deste navegador.")); }
 else if (!window.FICHAS_CONFIG.GOOGLE_CLIENT_ID) {
@@ -1664,15 +1673,22 @@ else if (!window.FICHAS_CONFIG.GOOGLE_CLIENT_ID) {
         pararLoading(); $("entrar").disabled = false;
         if (r.access_token) {
           token = r.access_token;
+          const expiraEm = Date.now() + (parseInt(r.expires_in) || 3600) * 1000;
           localStorage.setItem("fichas_google_autorizado", "1");
-          agendarRenovacao();
+          localStorage.setItem("fichas_google_token", JSON.stringify({ access_token: token, expira_em: expiraEm }));
+          agendarRenovacao(expiraEm);
           if ($("app").classList.contains("hidden")) mostrarApp();
         } else if (!token) $("gate-msg").textContent = "Não consegui reconectar automaticamente. Toque em Entrar com Google.";
       },
       error_callback: () => { pararLoading(); $("entrar").disabled = false;
         if (!token) $("gate-msg").textContent = "Login não concluído. Tente de novo."; },
     });
-    if (localStorage.getItem("fichas_google_autorizado") === "1") {
+    const salvo = tokenSalvoValido();
+    if (salvo) {
+      token = salvo.access_token;
+      agendarRenovacao(salvo.expira_em);
+      mostrarApp();
+    } else if (localStorage.getItem("fichas_google_autorizado") === "1") {
       loading("Reconectando sua conta…");
       tokenClient.requestAccessToken({ prompt: "" });
     }
