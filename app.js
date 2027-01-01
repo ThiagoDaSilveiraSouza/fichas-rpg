@@ -1628,6 +1628,7 @@ document.addEventListener("keydown", e => {
 
 // ---------- entrada / login (padrão existente) ----------
 async function mostrarApp() {
+  document.body.classList.add("app-aberto");
   $("modal-login").classList.add("hidden");
   $("gate").classList.add("hidden");
   const nav = $("nav-landing"); if (nav) nav.classList.add("hidden");

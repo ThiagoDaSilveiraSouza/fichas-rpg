@@ -458,6 +458,73 @@ button.avatar-jogador:hover .avatar-circulo{border-color:var(--hub-ouro);transfo
  .token-rapida{bottom:8px;padding:8px 10px;gap:8px}
  .lateral-abas button{font-size:12px;padding:12px 2px}
 }
+
+/* ===== layout largo responsivo (01/01/2027): app ocupa a janela inteira ===== */
+html{background:#111318}
+body.app-aberto{background:#111318;color:#f0f0f0;min-height:100dvh}
+body.app-aberto .wrap{max-width:none;width:100%;margin:0;padding:0}
+body.app-aberto #app{width:100%;min-height:100dvh;background:var(--hub-bg)}
+body.app-aberto .hub-shell{width:100%;min-height:100dvh;align-items:stretch}
+body.app-aberto .hub-main{max-width:none;margin:0;flex:1 1 auto;min-width:0;width:auto;padding:28px clamp(20px,2.5vw,48px) 64px}
+body.app-aberto #loading{background:rgba(17,19,24,.88);color:#f0f0f0}
+#app.mesa-aberta{width:100%;height:100dvh;overflow:hidden}
+#app.mesa-aberta .hub-shell{height:100dvh;min-height:0}
+#app.mesa-aberta .hub-main{padding:0}
+.mesa-shell{width:100%;height:100dvh}
+/* biblioteca fluida: mais colunas conforme a largura */
+.grade{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.indicadores{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.lista-fichas{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+.journal{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+/* ficha: colunas de verdade usando a largura toda */
+.ficha-hero,.faixa-combate,.abas,.painel-aba{width:100%}
+.ficha-colunas{grid-template-columns:210px minmax(300px,1fr) minmax(360px,1.3fr);gap:20px}
+.ficha-grade{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.campos{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+/* >=1600: respiro maior, sidebar um pouco mais larga, ficha mais espaçosa */
+@media(min-width:1600px){
+ .hub-sidebar{width:272px}
+ body.app-aberto .hub-main{padding:36px 56px 72px}
+ .ficha-colunas{grid-template-columns:240px minmax(380px,1fr) minmax(460px,1.35fr);gap:24px}
+ .grade{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:20px}
+ .mesa-shell{grid-template-columns:84px minmax(0,1fr) 400px}
+}
+/* 1200-1600: padrao largo acima; mesa lateral um pouco menor */
+@media(min-width:1200px) and (max-width:1599px){
+ .mesa-shell{grid-template-columns:76px minmax(0,1fr) 350px}
+}
+/* 900-1200: ficha em 2 colunas (atributos+pericias / resto embaixo largo) */
+@media(min-width:900px) and (max-width:1199px){
+ .ficha-colunas{grid-template-columns:190px minmax(0,1fr)}
+ .ficha-coluna:last-child{grid-column:1/-1}
+ .hub-sidebar{width:216px}
+ .mesa-shell{grid-template-columns:68px minmax(0,1fr) 300px}
+ .ferramenta{width:56px}
+}
+/* 600-900: sidebar vira gaveta (regra <=820 existente), ficha 2 colunas estreitas */
+@media(min-width:600px) and (max-width:899px){
+ body.app-aberto .hub-main{padding:22px 20px 56px}
+ .ficha-colunas{grid-template-columns:170px minmax(0,1fr);gap:14px}
+ .ficha-coluna:last-child{grid-column:1/-1}
+ .grade{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+ .lista-fichas{grid-template-columns:1fr}
+}
+/* <600: 1 coluna, toque grande, sem overflow */
+@media(max-width:599px){
+ body.app-aberto .hub-main{padding:16px 12px 48px}
+ .ficha-colunas{grid-template-columns:1fr;gap:14px}
+ .ficha-coluna:last-child{grid-column:auto}
+ .atributos-lista{grid-template-columns:repeat(2,1fr)}
+ .grade,.lista-fichas,.journal,.ficha-grade{grid-template-columns:1fr}
+ .indicadores{grid-template-columns:repeat(2,1fr)}
+ .hub-nav button,.hub-rodape button{min-height:48px}
+ .btn,.btn-primario,.abas button{min-height:46px}
+ .acoes-card button{min-height:40px;padding:9px 12px}
+ .ficha-hero{padding:16px}.ficha-hero-retrato{width:88px;height:88px}
+ .painel-aba{padding:14px}
+ .faixa-stat{min-width:72px;padding:8px 10px}
+ .campos{grid-template-columns:1fr}
+}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -553,4 +620,4 @@ button.avatar-jogador:hover .avatar-circulo{border-color:var(--hub-ouro);transfo
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-login-salvo"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
+<script src="app.js?v=20270101-layout-largo"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
