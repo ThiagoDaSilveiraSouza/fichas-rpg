@@ -259,18 +259,14 @@ function iconeArquivo(f) {
     <span class="exp-selo exp-selo-arquivo" title="Sistema: ${esc(sis.nome)}">${esc(sis.sigla)}</span>
   </span>`;
 }
-function menuExplorador(nome, botoes) {
-  return `<button type="button" class="exp-menu-btn" data-menu-explorador aria-haspopup="true" aria-label="Ações de ${esc(nome)}">⋯</button>
-    <div class="exp-menu" role="menu">${botoes}</div>`;
+function menuExplorador(nome, tipo, id) {
+  return `<button type="button" class="exp-menu-btn" data-menu-explorador="${tipo}:${esc(id)}" aria-haspopup="menu" aria-label="Ações de ${esc(nome)}">⋯</button>`;
 }
 function cardJogo(j, compartilhado) {
   const qtd = compartilhado ? (j.participantes || 1) : fichasDoJogo(j.id).length;
   const sis = sistemaPorId(sistemaIdDe(j.sistemaId || j.sistema));
-  return `<article class="exp-item exp-pasta" data-abrir-jogo="${esc(j.id)}" tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)}">
-    ${compartilhado ? "" : menuExplorador(j.nome, `
-      <button type="button" data-editar-jogo="${esc(j.id)}">Editar</button>
-      <button type="button" data-arquivar-jogo="${esc(j.id)}">Arquivar</button>
-      <button type="button" class="perigo" data-excluir-jogo="${esc(j.id)}">Excluir</button>`)}
+  return `<article class="exp-item exp-pasta" data-abrir-jogo="${esc(j.id)}" data-ctx-tipo="${compartilhado ? "compartilhado" : "jogo"}" data-ctx-id="${esc(j.id)}"${compartilhado ? "" : ` data-soltar-jogo="${esc(j.id)}"`} tabindex="0" role="button" aria-label="Abrir jogo ${esc(j.nome)}" title="${esc(j.nome)} — botão direito para opções${compartilhado ? "" : ", solte uma ficha aqui para mover"}">
+    ${compartilhado ? "" : menuExplorador(j.nome, "jogo", j.id)}
     ${iconePasta(j)}
     <div class="exp-nome">${esc(j.nome)}</div>
     <div class="exp-meta">${esc(sis.nome)} · ${compartilhado ? `${qtd} participante(s)` : `${qtd} personagem(ns)`}</div>
@@ -279,13 +275,9 @@ function cardJogo(j, compartilhado) {
 }
 function cardFicha(f, comSelecao) {
   const j = jogoPorId(f.jogoId);
-  return `<article class="exp-item exp-arquivo" data-abrir-ficha="${esc(f.id)}" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)}">
+  return `<article class="exp-item exp-arquivo" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}" draggable="true" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(f.nome)}" title="${esc(f.nome)} — arraste para uma pasta ou use o botão direito">
     ${comSelecao ? `<label class="exp-selecionar" title="Selecionar ficha"><input type="checkbox" data-selecionar-ficha="${esc(f.id)}"${fichasSelecionadas.has(f.id) ? " checked" : ""} aria-label="Selecionar ${esc(f.nome)}"></label>` : ""}
-    ${menuExplorador(f.nome, `
-      <button type="button" data-mover-ficha="${esc(f.id)}">Mover</button>
-      <button type="button" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
-      <button type="button" data-exportar-ficha="${esc(f.id)}">Exportar</button>
-      <button type="button" data-arquivar-ficha="${esc(f.id)}">Arquivar</button>`)}
+    ${menuExplorador(f.nome, "ficha", f.id)}
     ${iconeArquivo(f)}
     <div class="exp-nome">${esc(f.nome)}${f.origemId ? ' <span class="selo" title="Duplicada de outra ficha">cópia</span>' : ""}</div>
     <div class="exp-meta">${esc([f.raca, f.classe].filter(Boolean).join(" · ") || "—")} · Nível ${f.nivel || 1}</div>
@@ -566,6 +558,7 @@ function telaGeral() {
         <div><button type="button" class="btn-primario" data-aceitar-convite="${esc(c.id)}">Aceitar</button>
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
+      <div class="zona-sem-jogo" data-soltar-sem-jogo aria-hidden="true">📄 Solte aqui para deixar a ficha sem jogo</div>
       ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
     <section><h2 class="hub-h2">Personagens recentes</h2>
@@ -694,7 +687,7 @@ function avataresMesa(j, fichas) {
     ${participantes.map(p => `<div class="avatar-jogador" title="${esc(p.nome || p.email || "")} · ${esc(p.papel || "")}">
       <span class="avatar-circulo">${esc((p.nome || p.email || "?").trim().charAt(0).toUpperCase())}</span>
       <small>${esc(p.nome || p.email || "")}</small><small class="muted">${esc(p.papel || "")}</small></div>`).join("")}
-    ${fichas.map(f => `<button type="button" class="avatar-jogador" data-abrir-ficha="${esc(f.id)}" title="Abrir ficha de ${esc(f.nome)}">
+    ${fichas.map(f => `<button type="button" class="avatar-jogador" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}" title="Abrir ficha de ${esc(f.nome)}">
       <span class="avatar-circulo avatar-personagem">${f.retrato ? `<img src="${esc(f.retrato)}" alt="">` : esc((f.nome || "?").trim().charAt(0).toUpperCase())}</span>
       <small>${esc(f.nome)}</small><small class="muted">${esc(f.classe || "")} · Nv ${f.nivel || 1}</small></button>`).join("")}
   </div>`;
@@ -730,7 +723,7 @@ function abaChat(j) {
 function abaJournal(j, fichas) {
   return `<section aria-label="Fichas do jogo"><h3 class="lateral-h3">Personagens</h3>
     ${fichas.length ? `<div class="lateral-fichas">${fichas.map(f => `
-      <button type="button" class="lateral-ficha" data-abrir-ficha="${esc(f.id)}">
+      <button type="button" class="lateral-ficha" data-abrir-ficha="${esc(f.id)}" data-ctx-tipo="ficha" data-ctx-id="${esc(f.id)}">
         <span class="lateral-arquivo-icone" aria-hidden="true"><svg viewBox="0 0 84 104"><path d="M14 4h38l20 20v70a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="#e8dcbc"/><path d="M52 4l20 20H54a2 2 0 0 1-2-2z" fill="#b7a37c"/></svg>${f.retrato ? `<img src="${esc(f.retrato)}" alt="">` : `<b>${esc((f.nome || "?").trim().charAt(0).toUpperCase())}</b>`}</span>
         <span><b>${esc(f.nome)}</b><small class="muted">${esc([f.raca, f.classe].filter(Boolean).join(" · "))} · Nível ${f.nivel || 1}</small></span>
       </button>`).join("")}</div>`
@@ -1214,16 +1207,30 @@ function renderConteudo(manterFocoBusca) {
   atualizarSelecao();
 }
 function atualizarSelecao() {
-  const btn = $("excluir-selecionadas"); if (!btn) return;
+  const btn = $("excluir-selecionadas");
   const n = fichasSelecionadas.size;
-  btn.disabled = !n || criando;
-  btn.textContent = n ? `Excluir selecionadas (${n})` : "Excluir selecionadas";
-  $("selecao-contagem").textContent = n ? `${n} selecionada(s)` : "";
+  if (btn) {
+    btn.disabled = !n || criando;
+    btn.textContent = n ? `Excluir selecionadas (${n})` : "Excluir selecionadas";
+    const cont = $("selecao-contagem"); if (cont) cont.textContent = n ? `${n} selecionada(s)` : "";
+    btn.onclick = excluirSelecionadas;
+  }
+  atualizarBarraSelecao();
   const todas = $("selecionar-todas");
   if (todas) { todas.checked = fichasAtivas().length > 0 && n === fichasAtivas().length;
     todas.onchange = () => { fichasSelecionadas.clear();
       if (todas.checked) fichasAtivas().forEach(f => fichasSelecionadas.add(f.id)); renderConteudo(); }; }
-  btn.onclick = excluirSelecionadas;
+}
+function atualizarBarraSelecao() {
+  let barra = $("barra-selecao");
+  const n = fichasSelecionadas.size;
+  if (!n || fichaAberta) { if (barra) barra.remove(); return; }
+  if (!barra) { barra = document.createElement("div"); barra.id = "barra-selecao"; document.body.appendChild(barra); }
+  barra.innerHTML = `<b>${n} selecionada(s)</b>
+    <button type="button" data-acao-selecao="mover">📁 Mover</button>
+    <button type="button" data-acao-selecao="arquivar">Arquivar</button>
+    <button type="button" class="perigo" data-acao-selecao="excluir">Excluir</button>
+    <button type="button" data-acao-selecao="limpar" aria-label="Limpar seleção">✕</button>`;
 }
 async function recarregar(manter) {
   await carregarEstado();
@@ -1353,21 +1360,47 @@ async function criarFichaRegistro(dados, dadosExtra) {
   salvarMeta(); status(jogo ? `Personagem “${dados.nome}” criado em ${jogo.nome}.` : `Personagem “${dados.nome}” criado como ficha sem jogo.`);
   return ficha;
 }
+async function moverFichaPara(ficha, destinoId, comDesfazer) {
+  const anterior = ficha.jogoId || "";
+  destinoId = destinoId || "";
+  if (anterior === destinoId) {
+    const atual = jogoPorId(destinoId);
+    status(atual ? `“${ficha.nome}” já está em ${atual.nome}.` : `“${ficha.nome}” já está sem jogo.`);
+    return false;
+  }
+  ficha.jogoId = destinoId;
+  ficha.dados = { ...(ficha.dados || {}), jogo_id: destinoId, sistema: sistemaIdDe(ficha.sistema) };
+  ficha.atividadeEm = new Date().toISOString();
+  const destino = jogoPorId(destinoId);
+  if (destino) destino.atividadeEm = ficha.atividadeEm;
+  salvarMeta();
+  try { const { linhas, aba } = await lerLinhas(ficha.id, "ficha");
+    await gravarLinhas(ficha.id, "ficha", mesclarLinhas(linhas, { jogo_id: destinoId, sistema: sistemaIdDe(ficha.sistema) }), aba);
+  } catch (e) { /* overlay local ja guarda o vinculo */ }
+  renderConteudo();
+  const msg = destino ? `“${ficha.nome}” movida para ${destino.nome}.` : `“${ficha.nome}” agora é ficha sem jogo.`;
+  if (comDesfazer) mostrarToastDesfazer(msg, () => moverFichaPara(ficha, anterior, false));
+  else status(msg);
+  return true;
+}
+function mostrarToastDesfazer(msg, desfazer) {
+  const t = $("toast"); if (!t) { status(msg); return; }
+  const st = $("status"); if (st) st.textContent = msg;
+  t.innerHTML = "";
+  const span = document.createElement("span"); span.textContent = msg + " ";
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "toast-desfazer"; btn.textContent = "Desfazer";
+  btn.onclick = () => { t.classList.remove("mostrar", "com-acao"); desfazer(); };
+  t.append(span, btn);
+  t.classList.add("mostrar", "com-acao");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("mostrar", "com-acao"), 6000);
+}
 function modalMoverFicha(ficha) {
   abrirModal(`Mover ${ficha.nome}`, `<div class="campos">
     <label class="campo largo"><span>Destino</span><select name="jogoId">${opcoesJogos(ficha.jogoId || "", true)}</select></label></div>
     <p class="muted">Mover só muda a pasta da ficha; o sistema continua ${esc(nomeSistema(ficha.sistema))}.</p>`,
-    async dados => {
-      ficha.jogoId = dados.jogoId || "";
-      ficha.dados = { ...(ficha.dados || {}), jogo_id: ficha.jogoId, sistema: sistemaIdDe(ficha.sistema) };
-      salvarMeta();
-      try { const { linhas, aba } = await lerLinhas(ficha.id, "ficha");
-        await gravarLinhas(ficha.id, "ficha", mesclarLinhas(linhas, { jogo_id: ficha.jogoId, sistema: sistemaIdDe(ficha.sistema) }), aba);
-      } catch (e) { /* overlay local já guarda o vínculo */ }
-      renderConteudo();
-      const destino = jogoPorId(ficha.jogoId);
-      status(destino ? `“${ficha.nome}” movida para ${destino.nome}.` : `“${ficha.nome}” agora é ficha sem jogo.`);
-    }, "Mover ficha");
+    async dados => { await moverFichaPara(ficha, dados.jogoId || "", true); }, "Mover ficha");
 }
 function modalDuplicar(ficha) {
   abrirModal(`Duplicar ${ficha.nome}`, `<div class="campos">
@@ -1549,17 +1582,223 @@ async function excluirRegistro(tipo, id) {
   else await api(`https://www.googleapis.com/drive/v3/files/${id}`, { method: "PATCH", body: JSON.stringify({ trashed: true }) });
 }
 
+
+// ---------- menu de contexto do explorador (botao direito / toque longo / ⋯) ----------
+// Padrao web/mobile (Drive/Arquivos): PC = caixa no cursor; mobile = folha
+// de baixo para cima (bottom sheet). Mover no mobile: selecionar -> Mover ->
+// escolher a pasta na lista (arrastar com o dedo e fragil e quebra a rolagem).
+let menuCtxAberto = null, suprimirCliqueAte = 0;
+function fecharMenuContexto() {
+  const m = $("menu-contexto"); if (m) m.remove();
+  document.querySelectorAll(".exp-item.menu-aberto").forEach(x => x.classList.remove("menu-aberto"));
+  menuCtxAberto = null;
+}
+function destinosMoverHTML(ficha) {
+  const atual = ficha ? (ficha.jogoId || "") : null;
+  const item = (id, rotulo) => `<button type="button" role="menuitem" class="ctx-destino${atual === id ? " atual" : ""}"
+    data-mover-para="${ficha ? esc(ficha.id) : ""}|${esc(id)}">📁 ${esc(rotulo)}${atual === id ? ' <span class="ctx-check">✓ atual</span>' : ""}</button>`;
+  return item("", "Sem jogo") + jogosAtivos().map(j => item(j.id, j.nome)).join("");
+}
+function opcoesMenuContexto(tipo, id) {
+  if (tipo === "selecao") {
+    return `<div class="ctx-cabeca"><b>${fichasSelecionadas.size} ficha(s) selecionada(s)</b>
+      <button type="button" class="ctx-fechar" data-fechar-ctx aria-label="Fechar">✕</button></div>
+      <div class="ctx-rotulo">Mover para…</div>
+      <button type="button" role="menuitem" class="ctx-destino" data-mover-selecionadas="">📄 Sem jogo</button>
+      ${jogosAtivos().map(j => `<button type="button" role="menuitem" class="ctx-destino" data-mover-selecionadas="${esc(j.id)}">📁 ${esc(j.nome)}</button>`).join("")}`;
+  }
+  if (tipo === "jogo" || tipo === "compartilhado") {
+    const j = jogoPorId(id) || estado.compartilhados.find(x => x.id === id); if (!j) return "";
+    const qtd = fichasDoJogo(j.id).length;
+    return `<div class="ctx-cabeca"><span class="ctx-cabeca-icone">📁</span><b>${esc(j.nome)}</b>
+      <button type="button" class="ctx-fechar" data-fechar-ctx aria-label="Fechar">✕</button></div>
+      <button type="button" role="menuitem" data-abrir-jogo="${esc(j.id)}">Abrir</button>
+      ${tipo === "compartilhado" ? `<div class="ctx-rotulo">Compartilhado com você — arquivar/excluir é do proprietário.</div>` : `
+      <button type="button" role="menuitem" data-editar-jogo="${esc(j.id)}">Editar</button>
+      <button type="button" role="menuitem" data-novo-personagem="${esc(j.id)}">Novo personagem aqui</button>
+      <div class="ctx-sep"></div>
+      <button type="button" role="menuitem" data-arquivar-jogo="${esc(j.id)}">${j.arquivado ? "Desarquivar" : "Arquivar"}</button>
+      <button type="button" role="menuitem" class="perigo" data-excluir-jogo="${esc(j.id)}">Excluir${qtd ? ` (e ${qtd} ficha(s))` : ""}</button>`}`;
+  }
+  const f = estado.fichas.find(x => x.id === id); if (!f) return "";
+  return `<div class="ctx-cabeca"><span class="ctx-cabeca-icone">📄</span><b>${esc(f.nome)}</b>
+    <button type="button" class="ctx-fechar" data-fechar-ctx aria-label="Fechar">✕</button></div>
+    <button type="button" role="menuitem" data-abrir-ficha="${esc(f.id)}">Abrir</button>
+    <button type="button" role="menuitem" data-alternar-mover aria-expanded="false">Mover para jogo <span class="ctx-seta">▸</span></button>
+    <div class="ctx-submenu hidden">${destinosMoverHTML(f)}</div>
+    <button type="button" role="menuitem" data-duplicar-ficha="${esc(f.id)}">Duplicar</button>
+    <button type="button" role="menuitem" data-exportar-ficha="${esc(f.id)}">Exportar JSON</button>
+    <button type="button" role="menuitem" data-selecionar-menu="${esc(f.id)}">${fichasSelecionadas.has(f.id) ? "Desmarcar seleção" : "Selecionar"}</button>
+    <div class="ctx-sep"></div>
+    <button type="button" role="menuitem" data-arquivar-ficha="${esc(f.id)}">${f.arquivada ? "Desarquivar" : "Arquivar"}</button>
+    <button type="button" role="menuitem" class="perigo" data-excluir-ficha="${esc(f.id)}">Excluir</button>`;
+}
+function abrirMenuContexto(tipo, id, x, y, folha) {
+  fecharMenuContexto();
+  const html = opcoesMenuContexto(tipo, id); if (!html) return;
+  const m = document.createElement("div");
+  m.id = "menu-contexto"; m.setAttribute("role", "menu");
+  const ehFolha = folha || window.innerWidth <= 760;
+  m.className = ehFolha ? "ctx-folha" : "ctx-caixa";
+  m.innerHTML = (ehFolha ? `<div class="ctx-alca" aria-hidden="true"></div>` : "") + html;
+  document.body.appendChild(m);
+  menuCtxAberto = { tipo, id, folha: ehFolha };
+  if (!ehFolha) {
+    const r = m.getBoundingClientRect(), margem = 8;
+    m.style.left = Math.max(margem, Math.min(x, window.innerWidth - r.width - margem)) + "px";
+    m.style.top = Math.max(margem, Math.min(y, window.innerHeight - r.height - margem)) + "px";
+  } else {
+    ligarArrastoFolha(m);
+  }
+  const primeiro = m.querySelector("button[role=menuitem]"); if (primeiro) primeiro.focus({ preventScroll: true });
+}
+function ligarArrastoFolha(m) {
+  // fechar arrastando a folha para baixo (padrao mobile)
+  let y0 = null, dy = 0;
+  m.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    y0 = e.clientY; dy = 0;
+  });
+  m.addEventListener("pointermove", e => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.clientY - y0);
+    m.style.transform = `translateY(${dy}px)`;
+  });
+  const soltar = () => {
+    if (y0 === null) return;
+    m.style.transform = "";
+    if (dy > 70) fecharMenuContexto();
+    y0 = null; dy = 0;
+  };
+  m.addEventListener("pointerup", soltar);
+  m.addEventListener("pointercancel", soltar);
+}
+document.addEventListener("contextmenu", e => {
+  const item = e.target.closest("[data-ctx-tipo]"); if (!item) return;
+  e.preventDefault();
+  abrirMenuContexto(item.dataset.ctxTipo, item.dataset.ctxId, e.clientX, e.clientY, false);
+});
+document.addEventListener("pointerdown", e => {
+  if (menuCtxAberto && !e.target.closest("#menu-contexto") && !e.target.closest("[data-menu-explorador]"))
+    fecharMenuContexto();
+});
+// toque longo no mobile: pressionar e segurar ~500ms abre a folha de opcoes
+let toqueLongo = null;
+document.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse") return;
+  const item = e.target.closest("[data-ctx-tipo]");
+  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha],input,button:not([data-ctx-tipo])")) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  toqueLongo = { item, x0, y0, timer: setTimeout(() => {
+    toqueLongo = null;
+    suprimirCliqueAte = Date.now() + 600;
+    if (navigator.vibrate) navigator.vibrate(15);
+    abrirMenuContexto(item.dataset.ctxTipo, item.dataset.ctxId, x0, y0, true);
+  }, 500) };
+});
+document.addEventListener("pointermove", e => {
+  if (toqueLongo && Math.hypot(e.clientX - toqueLongo.x0, e.clientY - toqueLongo.y0) > 10) {
+    clearTimeout(toqueLongo.timer); toqueLongo = null;
+  }
+});
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => {
+  if (toqueLongo) { clearTimeout(toqueLongo.timer); toqueLongo = null; }
+}));
+window.addEventListener("scroll", () => { if (menuCtxAberto && !menuCtxAberto.folha) fecharMenuContexto(); }, true);
+window.addEventListener("resize", fecharMenuContexto);
+
+// ---------- arrastar ficha para dentro de um jogo (PC) ----------
+let fichaArrastadaId = null;
+document.addEventListener("dragstart", e => {
+  const item = e.target.closest(".exp-arquivo[data-ctx-id]");
+  if (!item || e.target.closest("[data-menu-explorador],[data-selecionar-ficha]")) { e.preventDefault(); return; }
+  fichaArrastadaId = item.dataset.ctxId;
+  item.classList.add("arrastando");
+  document.body.classList.add("arrastando-ficha");
+  if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", fichaArrastadaId); } catch (err) {} }
+});
+function limparArrasto() {
+  fichaArrastadaId = null;
+  document.body.classList.remove("arrastando-ficha");
+  document.querySelectorAll(".arrastando,.alvo-soltar").forEach(x => x.classList.remove("arrastando", "alvo-soltar"));
+}
+document.addEventListener("dragend", limparArrasto);
+document.addEventListener("dragover", e => {
+  if (!fichaArrastadaId) return;
+  const alvo = e.target.closest("[data-soltar-jogo],[data-soltar-sem-jogo]");
+  document.querySelectorAll(".alvo-soltar").forEach(x => { if (x !== alvo) x.classList.remove("alvo-soltar"); });
+  if (alvo) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "move"; alvo.classList.add("alvo-soltar"); }
+});
+document.addEventListener("drop", async e => {
+  if (!fichaArrastadaId) return;
+  const alvo = e.target.closest("[data-soltar-jogo],[data-soltar-sem-jogo]");
+  const ficha = estado.fichas.find(f => f.id === fichaArrastadaId);
+  limparArrasto();
+  if (!alvo || !ficha) return;
+  e.preventDefault();
+  await moverFichaPara(ficha, alvo.dataset.soltarJogo || "", true);
+});
+
 // ---------- eventos globais do hub ----------
 document.addEventListener("click", async e => {
   const alvo = sel => e.target.closest(sel);
   let el;
+  if (Date.now() < suprimirCliqueAte && !alvo("#menu-contexto,#barra-selecao")) return; // toque longo nao abre o item ao soltar
   if (el = alvo("[data-menu-explorador]")) {
-    const item = el.closest(".exp-item"), jaAberto = item.classList.contains("menu-aberto");
-    document.querySelectorAll(".exp-item.menu-aberto").forEach(x => x.classList.remove("menu-aberto"));
-    if (!jaAberto) item.classList.add("menu-aberto");
+    e.stopPropagation();
+    const [tipo, id] = el.dataset.menuExplorador.split(/:(.+)/);
+    const r = el.getBoundingClientRect();
+    const item = el.closest(".exp-item"); if (item) item.classList.add("menu-aberto");
+    abrirMenuContexto(tipo, id, r.right - 230, r.bottom + 4, window.innerWidth <= 760);
     return;
   }
-  if (!alvo(".exp-menu")) document.querySelectorAll(".exp-item.menu-aberto").forEach(x => x.classList.remove("menu-aberto"));
+  if (alvo("[data-fechar-ctx]")) return fecharMenuContexto();
+  if (el = alvo("[data-alternar-mover]")) {
+    const sub = el.parentElement.querySelector(".ctx-submenu");
+    const abrir = sub.classList.contains("hidden");
+    sub.classList.toggle("hidden", !abrir);
+    el.setAttribute("aria-expanded", String(abrir));
+    const seta = el.querySelector(".ctx-seta"); if (seta) seta.textContent = abrir ? "▾" : "▸";
+    return;
+  }
+  if (el = alvo("[data-mover-para]")) {
+    const [fichaId, destinoId] = el.dataset.moverPara.split("|");
+    fecharMenuContexto();
+    const f = estado.fichas.find(x => x.id === fichaId);
+    if (f) await moverFichaPara(f, destinoId, true);
+    return;
+  }
+  if (el = alvo("[data-mover-selecionadas]")) {
+    const destinoId = el.dataset.moverSelecionadas || "";
+    fecharMenuContexto();
+    const fichas = [...fichasSelecionadas].map(id => estado.fichas.find(f => f.id === id)).filter(Boolean);
+    for (const f of fichas) await moverFichaPara(f, destinoId, false);
+    fichasSelecionadas.clear(); atualizarSelecao(); renderConteudo();
+    const destino = jogoPorId(destinoId);
+    status(destino ? `${fichas.length} ficha(s) movida(s) para ${destino.nome}.` : `${fichas.length} ficha(s) agora sem jogo.`);
+    return;
+  }
+  if (el = alvo("[data-selecionar-menu]")) {
+    const id = el.dataset.selecionarMenu;
+    if (fichasSelecionadas.has(id)) fichasSelecionadas.delete(id); else fichasSelecionadas.add(id);
+    fecharMenuContexto(); atualizarSelecao(); renderConteudo();
+    if (fichasSelecionadas.size) status(`${fichasSelecionadas.size} ficha(s) selecionada(s). Use a barra embaixo para mover, arquivar ou excluir.`);
+    return;
+  }
+  if (el = alvo("[data-acao-selecao]")) {
+    const acao = el.dataset.acaoSelecao;
+    if (acao === "limpar") { fichasSelecionadas.clear(); atualizarSelecao(); renderConteudo(); return; }
+    if (acao === "mover") return abrirMenuContexto("selecao", "", 0, 0, true);
+    if (acao === "arquivar") {
+      [...fichasSelecionadas].forEach(id => { const f = estado.fichas.find(x => x.id === id); if (f) f.arquivada = true; });
+      const n = fichasSelecionadas.size; fichasSelecionadas.clear();
+      salvarMeta(); atualizarSelecao(); renderConteudo(); status(`${n} ficha(s) arquivada(s).`); return;
+    }
+    if (acao === "excluir") { await excluirSelecionadas(); atualizarSelecao(); return; }
+    return;
+  }
+  if (alvo("#menu-contexto button")) fecharMenuContexto();
   if (el = alvo("[data-rolar-dado]")) {
     rolagemQtd = Math.min(100, Math.max(1, parseInt(($("rolag-qtd") || {}).value) || 1));
     rolagemMod = parseInt(($("rolag-mod") || {}).value) || 0;
@@ -1650,10 +1889,23 @@ document.addEventListener("click", async e => {
   if (el = alvo("[data-duplicar-ficha]")) { e.stopPropagation(); return modalDuplicar(estado.fichas.find(f => f.id === el.dataset.duplicarFicha)); }
   if (el = alvo("[data-exportar-ficha]")) { e.stopPropagation(); return exportarFicha(estado.fichas.find(f => f.id === el.dataset.exportarFicha)); }
   if (el = alvo("[data-arquivar-jogo]")) { e.stopPropagation(); const j = jogoPorId(el.dataset.arquivarJogo);
-    j.arquivado = true; salvarMeta(); status(`Jogo “${j.nome}” arquivado.`); return renderConteudo(); }
+    j.arquivado = !j.arquivado; salvarMeta();
+    status(j.arquivado ? `Jogo “${j.nome}” arquivado.` : `Jogo “${j.nome}” desarquivado.`);
+    return renderConteudo(); }
   if (el = alvo("[data-arquivar-ficha]")) { e.stopPropagation(); const f = estado.fichas.find(x => x.id === el.dataset.arquivarFicha);
-    f.arquivada = true; salvarMeta(); if (fichaAberta && fichaAberta.id === f.id) fichaAberta = null;
-    status(`Ficha de ${f.nome} arquivada.`); return renderConteudo(); }
+    f.arquivada = !f.arquivada; salvarMeta();
+    if (f.arquivada && fichaAberta && fichaAberta.id === f.id) fichaAberta = null;
+    status(f.arquivada ? `Ficha de ${f.nome} arquivada.` : `Ficha de ${f.nome} desarquivada.`);
+    return renderConteudo(); }
+  if (el = alvo("[data-excluir-ficha]")) { e.stopPropagation();
+    const f = estado.fichas.find(x => x.id === el.dataset.excluirFicha); if (!f) return;
+    if (!confirm(`Excluir a ficha de “${f.nome}”?${DEMO ? "" : " Vai para a lixeira do Google."} Prefira arquivar se quiser voltar atrás.`)) return;
+    loading("Excluindo ficha…");
+    try { await excluirRegistro("ficha", f.id);
+      fichasSelecionadas.delete(f.id);
+      if (fichaAberta && fichaAberta.id === f.id) fichaAberta = null;
+      status(`Ficha de ${f.nome} excluída.`); await recarregar(true); atualizarSelecao();
+    } catch (err) { status("Não consegui excluir: " + err.message); } finally { pararLoading(); } return; }
   if (el = alvo("[data-excluir-jogo]")) { e.stopPropagation(); const j = jogoPorId(el.dataset.excluirJogo);
     const qtd = fichasDoJogo(j.id).length;
     if (!confirm(`Excluir o jogo “${j.nome}”${qtd ? ` e suas ${qtd} ficha(s)` : ""}?${DEMO ? "" : " Vai para a lixeira do Google."} Prefira arquivar se quiser voltar atrás.`)) return;
@@ -1734,6 +1986,19 @@ document.addEventListener("change", e => {
   atualizarSelecao();
 });
 document.addEventListener("keydown", e => {
+  if (menuCtxAberto) {
+    if (e.key === "Escape") { fecharMenuContexto(); return; }
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      const botoes = [...document.querySelectorAll("#menu-contexto button[role=menuitem]:not(.hidden)")];
+      const visiveis = botoes.filter(b => !b.closest(".hidden"));
+      const i = visiveis.indexOf(document.activeElement);
+      const prox = e.key === "ArrowDown" ? visiveis[(i + 1) % visiveis.length]
+        : visiveis[(i - 1 + visiveis.length) % visiveis.length];
+      if (prox) prox.focus();
+      return;
+    }
+  }
   if (e.key === "Escape") fecharModal();
   const digitando = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "");
   if (jogoAberto && !fichaAberta && !digitando) {

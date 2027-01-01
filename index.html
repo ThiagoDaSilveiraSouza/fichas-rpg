@@ -664,6 +664,54 @@ body.app-aberto .hub-main{max-width:none;min-width:0}
   .etapa-acoes button{flex:1 1 auto}
   .modo-rolagem{border-radius:16px}
 }
+
+/* ===== menu de contexto + arrastar + toque longo (01/01/2027) ===== */
+#menu-contexto{position:fixed;z-index:120;display:flex;flex-direction:column;min-width:230px;max-width:min(92vw,320px);
+  max-height:min(82vh,560px);overflow:auto;background:#1d212b;color:var(--hub-texto,#e8e4d8);
+  border:1px solid rgba(217,164,65,.45);border-radius:14px;padding:6px;box-shadow:0 22px 48px rgba(0,0,0,.65)}
+#menu-contexto button{background:transparent;border:0;color:inherit;text-align:left;padding:11px 12px;
+  border-radius:9px;font-size:14.5px;font-weight:600;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
+#menu-contexto button:hover,#menu-contexto button:focus-visible{background:rgba(217,164,65,.16);color:#f0c66d;outline:none}
+#menu-contexto button.perigo{color:var(--hub-vermelho,#e06c5c)}
+.ctx-cabeca{display:flex;align-items:center;gap:8px;padding:8px 10px 10px;border-bottom:1px solid rgba(217,164,65,.25);margin-bottom:4px;min-width:0}
+.ctx-cabeca b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.ctx-fechar{flex:none;width:44px;justify-content:center;font-size:16px!important}
+.ctx-rotulo{padding:8px 12px;font-size:12.5px;color:var(--hub-sec,#a9a294)}
+.ctx-sep{height:1px;background:rgba(217,164,65,.22);margin:5px 6px}
+.ctx-seta{margin-left:auto}
+.ctx-submenu{display:flex;flex-direction:column;margin:2px 0 4px 14px;border-left:2px solid rgba(217,164,65,.3);padding-left:4px}
+.ctx-submenu.hidden{display:none}
+.ctx-destino.atual{color:#f0c66d}
+.ctx-check{margin-left:auto;font-size:12px;color:var(--hub-sec,#a9a294)}
+/* mobile: folha de baixo para cima, alvos grandes, safe-area */
+#menu-contexto.ctx-folha{left:0;right:0;bottom:0;top:auto;width:100%;max-width:none;min-width:0;
+  border-radius:20px 20px 0 0;border-bottom:0;padding:4px 10px calc(10px + env(safe-area-inset-bottom));
+  max-height:86dvh;animation:ctx-sobe .22s ease-out;touch-action:pan-y}
+@keyframes ctx-sobe{from{transform:translateY(40px);opacity:.4}to{transform:translateY(0);opacity:1}}
+.ctx-alca{width:46px;height:5px;border-radius:99px;background:rgba(240,198,109,.55);margin:8px auto 6px;flex:none}
+#menu-contexto.ctx-folha button{min-height:52px;font-size:16px;padding:13px 12px}
+#menu-contexto.ctx-folha .ctx-submenu{margin-left:8px}
+/* arrastar ficha para a pasta */
+.exp-arquivo[draggable=true]{-webkit-user-drag:element}
+.exp-item.arrastando{opacity:.45}
+.exp-pasta.alvo-soltar{background:rgba(217,164,65,.2)!important;border-color:#e0a83e!important;
+  box-shadow:0 0 0 2px rgba(224,168,62,.65),0 10px 26px rgba(0,0,0,.45);transform:scale(1.04)}
+.zona-sem-jogo{display:none;border:2px dashed rgba(217,164,65,.55);border-radius:12px;
+  padding:14px;margin:0 0 12px;text-align:center;color:#f0c66d;font-weight:650}
+body.arrastando-ficha .zona-sem-jogo{display:block}
+.zona-sem-jogo.alvo-soltar{background:rgba(217,164,65,.18);border-color:#e0a83e}
+/* barra de selecao multipla (padrao Drive) */
+#barra-selecao{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  z-index:110;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:94vw;
+  background:#1d212b;color:var(--hub-texto,#e8e4d8);border:1px solid rgba(217,164,65,.5);
+  border-radius:16px;padding:8px 12px;box-shadow:0 18px 42px rgba(0,0,0,.6)}
+#barra-selecao button{min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(217,164,65,.4);
+  background:rgba(217,164,65,.12);color:#f0c66d;font-weight:700;cursor:pointer}
+#barra-selecao button.perigo{color:#e06c5c;border-color:rgba(224,108,92,.5);background:rgba(224,108,92,.1)}
+#toast.com-acao{pointer-events:auto}
+.toast-desfazer{margin-left:6px;min-height:36px;padding:6px 14px;border-radius:9px;cursor:pointer;
+  border:1px solid #e0a83e;background:rgba(217,164,65,.18);color:#f0c66d;font-weight:800}
+@media(max-width:640px){.exp-menu-btn{opacity:1}}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -759,4 +807,4 @@ body.app-aberto .hub-main{max-width:none;min-width:0}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-barras-v4"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-contexto-v5"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
