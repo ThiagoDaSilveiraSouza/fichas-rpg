@@ -735,6 +735,14 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
 @keyframes spinner-modal-gira{to{transform:rotate(360deg)}}
 #hub-modal button:disabled,#hub-modal input:disabled,#hub-modal select:disabled,#hub-modal textarea:disabled{opacity:.6;cursor:not-allowed}
 #hub-modal .btn-carregando{cursor:wait}
+/* confirmacao arquivar/excluir (Delete / Shift+Delete) */
+.confirmacao-lista{list-style:none;margin:12px 0;padding:10px 14px;background:var(--hub-card);
+  border:1px solid var(--hub-borda);border-radius:10px;max-height:220px;overflow:auto}
+.confirmacao-lista li{padding:3px 0;overflow-wrap:anywhere}
+.confirmacao-aviso{margin:10px 0 0;line-height:1.5}
+.confirmacao-aviso.perigo{color:var(--hub-vermelho);font-weight:700}
+#hub-modal .btn-primario.perigo{background:var(--hub-vermelho);border-color:var(--hub-vermelho);color:#1d0f0f}
+#hub-modal .btn:focus-visible,#hub-modal .btn-primario:focus-visible{outline:2px solid var(--hub-ouro);outline-offset:2px}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -830,4 +838,4 @@ body.caixa-selecao-ativa .exp-item{cursor:crosshair}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-menu-vazio-v8"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-delete-confirmacao-v9"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

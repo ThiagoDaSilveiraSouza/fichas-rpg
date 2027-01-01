@@ -561,7 +561,7 @@ function telaGeral() {
         <button type="button" class="btn" data-recusar-convite="${esc(c.id)}">Recusar</button></div></div>`).join("")}</div></section>` : ""}
     <section><h2 class="hub-h2">Pastas e arquivos</h2>
       ${jogos.length ? `<div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
-        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma).</span></div>` : ""}
+        <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>` : ""}
       <div class="zona-sem-jogo" data-soltar-sem-jogo aria-hidden="true">📄 Solte aqui para deixar a ficha sem jogo</div>
       ${itens.length ? `<div class="grade grade-explorador">${itens.map(x => x.tipo === "jogo" ? cardJogo(x.item, false, true) : cardFicha(x.item)).join("")}</div>`
         : vazio("Biblioteca vazia", "Crie um jogo (pasta) escolhendo o sistema, ou um personagem solto.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}</section>
@@ -577,7 +577,7 @@ function telaJogos() {
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todos-jogos"> Selecionar todos os jogos</label>
       <button type="button" id="arquivar-jogos-selecionados" disabled>Arquivar selecionados</button>
       <button type="button" id="excluir-jogos-selecionados" disabled>Excluir selecionados</button>
-      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma).</span></div>
+      <span class="muted" id="selecao-jogos-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
     ${jogos.length ? `<div class="grade grade-explorador">${jogos.map(j => cardJogo(j, false, true)).join("")}</div>`
       : vazio("Nenhum jogo encontrado", "Ajuste a busca ou crie um novo jogo.", '<button type="button" class="btn-primario" data-novo-jogo>+ Criar jogo</button>')}`;
 }
@@ -598,7 +598,7 @@ function telaFichas() {
     ${barraFiltros(true)}
     <div class="selecao-barra"><label><input type="checkbox" id="selecionar-todas"> Selecionar todas</label>
       <button type="button" id="excluir-selecionadas" disabled>Excluir selecionadas</button>
-      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma).</span></div>
+      <span class="muted" id="selecao-contagem"></span><span class="dica-caixa-selecao">Arraste na área vazia para selecionar vários (Ctrl soma). Delete arquiva · Shift+Delete exclui.</span></div>
     ${fichas.length ? `<div class="grade grade-explorador">${fichas.map(f => cardFicha(f, true)).join("")}</div>`
       : vazio("Nenhuma ficha encontrada", "Ajuste os filtros ou crie um personagem.", '<button type="button" class="btn-primario" data-novo-personagem>+ Criar personagem</button>')}
     <input type="file" id="importar-arquivo" accept="application/json,.json" class="hidden">`;
@@ -1283,22 +1283,35 @@ function rotuloCarregando(rotulo) {
   if (/^Mover/i.test(r)) return "Movendo...";
   if (/^Enviar/i.test(r)) return "Enviando...";
   if (/^Salvar/i.test(r)) return "Salvando...";
+  if (/^Arquivar/i.test(r)) return "Arquivando...";
+  if (/^Desarquivar/i.test(r)) return "Desarquivando...";
+  if (/^Excluir/i.test(r)) return "Excluindo...";
   return "Aguarde...";
 }
-function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar) {
+function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar, opcoes) {
   if (modalEnviando) return; // nao troca o modal no meio de uma criacao
+  opcoes = opcoes || {};
   const fundo = $("hub-modal");
   fundo.innerHTML = `<div class="modal hub-modal-caixa" role="dialog" aria-modal="true">
     <button type="button" class="modal-fechar" data-fechar-modal aria-label="Fechar">✕</button>
     <h2>${titulo}</h2><form id="hub-modal-form">${corpo}
     <div class="hub-acoes" style="justify-content:flex-end;margin-top:16px">
-      <button type="button" class="btn" data-fechar-modal>Cancelar</button>
-      <button type="submit" class="btn-primario">${rotuloEnviar || "Salvar"}</button></div></form></div>`;
+      <button type="button" class="btn" data-fechar-modal data-cancelar-modal>Cancelar</button>
+      <button type="submit" class="btn-primario${opcoes.classeEnviar ? " " + opcoes.classeEnviar : ""}">${rotuloEnviar || "Salvar"}</button></div></form></div>`;
   fundo.classList.remove("hidden");
   fundo.querySelectorAll("[data-fechar-modal]").forEach(b => b.onclick = fecharModal);
   fundo.onclick = e => { if (e.target === fundo) fecharModal(); };
   const form = $("hub-modal-form");
-  form.addEventListener("keydown", e => { if (modalEnviando && e.key === "Enter") e.preventDefault(); });
+  form.addEventListener("keydown", e => {
+    if (modalEnviando && e.key === "Enter") { e.preventDefault(); return; }
+    // Confirmacao: Enter confirma (padrao Windows), exceto digitando em
+    // campo multilinha/select ou com o Cancelar focado (ai Enter cancela).
+    if (opcoes.confirmacao && e.key === "Enter" && !e.isComposing &&
+        !/TEXTAREA|SELECT/.test((e.target || {}).tagName || "") &&
+        !(e.target.closest && e.target.closest("[data-cancelar-modal],[data-fechar-modal]"))) {
+      e.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    }
+  });
   form.onsubmit = async e => { e.preventDefault();
     if (modalEnviando) return; // Enter repetido/clique duplo: ignora
     modalEnviando = true;
@@ -1320,7 +1333,12 @@ function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar) {
       form.removeAttribute("aria-busy");
       status(err.message);
     } };
-  const primeiro = fundo.querySelector("input,select,textarea"); if (primeiro) primeiro.focus();
+  // Foco inicial: campo do formulario; em confirmacao, Cancelar no excluir
+  // permanente (seguro, padrao Windows) e o botao da acao no arquivar.
+  if (opcoes.focoCancelar) { const c = fundo.querySelector("[data-cancelar-modal]"); if (c) c.focus(); }
+  else { const primeiro = fundo.querySelector("input,select,textarea");
+    if (primeiro) primeiro.focus();
+    else if (opcoes.confirmacao) { const enviar = fundo.querySelector("button[type='submit']"); if (enviar) enviar.focus(); } }
 }
 function fecharModal() {
   if (modalEnviando) return; // nao fecha (nem por Esc/clique fora) criando
@@ -1637,41 +1655,79 @@ async function excluirIdsEmLote(ids) {
   if (ok < ids.length) throw new Error(`só ${ok} de ${ids.length} itens foram para a lixeira`);
   return ok;
 }
-async function excluirSelecionadas() {
-  const ids = [...fichasSelecionadas]; if (!ids.length || criando) return;
-  const nomes = ids.map(id => (estado.fichas.find(f => f.id === id) || {}).nome).filter(Boolean);
-  if (!confirm(`Excluir ${ids.length} ficha(s) de uma vez?${DEMO ? "" : " Elas vão para a lixeira da sua conta Google."}\n\n${nomes.join(", ")}`)) return;
-  criando = true; loading("Excluindo fichas…");
-  try { const n = await excluirIdsEmLote(ids); ids.forEach(id => fichasSelecionadas.delete(id));
-    status(`${n} ficha(s) excluída(s).`); await recarregar(true);
-  } catch (e) { status("Não consegui excluir em lote: " + e.message); }
-  finally { criando = false; pararLoading(); }
+// ---------- arquivar/excluir com confirmacao (Delete / Shift+Delete) ----------
+// Delete arquiva os selecionados; Shift+Delete exclui permanente. A mesma
+// confirmacao vale para menu (botao direito/⋯/toque longo), barra de selecao
+// e lote, fichas e jogos. Modal proprio do app, nao confirm() nativo.
+const fichasDoJogoTodas = id => estado.fichas.filter(f => f.jogoId === id);
+function resumoItens(jogos, fichas) {
+  const partes = [];
+  if (jogos.length) partes.push(`${jogos.length} jogo(s)`);
+  if (fichas.length) partes.push(`${fichas.length} ficha(s)`);
+  return partes.join(" e ");
 }
-function arquivarJogosSelecionados() {
-  const jogos = [...jogosSelecionados].map(id => jogoPorId(id)).filter(j => j && !j.arquivado);
-  if (!jogos.length) return;
-  jogos.forEach(j => j.arquivado = true);
-  jogosSelecionados.clear(); salvarMeta(); renderConteudo();
-  status(`${jogos.length} jogo(s) arquivado(s). As fichas deles saem da biblioteca junto; restaure em Arquivados.`);
+function confirmarArquivarExcluir(acao, jogos, fichas) {
+  jogos = (jogos || []).filter(Boolean); fichas = (fichas || []).filter(Boolean);
+  if (!jogos.length && !fichas.length) return;
+  if (modalEnviando || !$("hub-modal").classList.contains("hidden")) return; // um modal por vez
+  fecharMenuContexto();
+  const excluir = acao === "excluir";
+  const fichasDosJogos = jogos.flatMap(j => fichasDoJogoTodas(j.id))
+    .filter(f => !fichas.some(x => x.id === f.id));
+  const itens = [...jogos.map(j => `📁 ${j.nome}`), ...fichas.map(f => `📄 ${f.nome}`)];
+  const lista = itens.slice(0, 8).map(n => `<li>${esc(n)}</li>`).join("") +
+    (itens.length > 8 ? `<li class="muted">e mais ${itens.length - 8}</li>` : "");
+  const titulo = excluir ? `Excluir ${resumoItens(jogos, fichas)}?` : `Arquivar ${resumoItens(jogos, fichas)}?`;
+  const avisoJogos = fichasDosJogos.length
+    ? (excluir
+      ? ` As ${fichasDosJogos.length} ficha(s) dentro do(s) jogo(s) vão junto.`
+      : ` As ${fichasDosJogos.length} ficha(s) dentro do(s) jogo(s) saem da biblioteca junto.`)
+    : "";
+  const corpo = `<p>${excluir ? "Você está prestes a excluir permanentemente:" : "Você está prestes a arquivar:"}</p>
+    <ul class="confirmacao-lista">${lista}</ul>
+    ${excluir
+      ? `<p class="confirmacao-aviso perigo">Excluir é permanente e não tem desfazer.${avisoJogos}${DEMO ? "" : " Vai para a lixeira da sua conta Google."} Prefira arquivar se quiser voltar atrás.</p>`
+      : `<p class="confirmacao-aviso">Arquivar tira da biblioteca sem apagar.${avisoJogos} Dá para restaurar depois em <b>Arquivados</b>.</p>`}`;
+  abrirModal(titulo, corpo, async () => {
+    if (excluir) await executarExclusao(jogos, fichas);
+    else executarArquivamento(jogos, fichas);
+  }, excluir ? "Excluir" : "Arquivar",
+  { confirmacao: true, focoCancelar: excluir, classeEnviar: excluir ? "perigo" : "" });
 }
-async function excluirJogosSelecionados() {
-  const jogos = [...jogosSelecionados].map(id => jogoPorId(id)).filter(Boolean);
-  if (!jogos.length || criando) return;
-  const fichas = jogos.flatMap(j => fichasDoJogo(j.id));
-  const nomes = jogos.map(j => j.nome);
-  const lista = nomes.length <= 8 ? nomes.join(", ") : nomes.slice(0, 8).join(", ") + ` e mais ${nomes.length - 8}`;
-  if (!confirm(`Excluir ${jogos.length} jogo(s) de uma vez${fichas.length ? ` e suas ${fichas.length} ficha(s) no total` : ""}?${DEMO ? "" : " Tudo vai para a lixeira da sua conta Google."} Prefira arquivar se quiser voltar atrás.\n\n${lista}`)) return;
-  criando = true; loading("Excluindo jogos…");
-  try {
-    await excluirIdsEmLote([...fichas.map(f => f.id), ...jogos.map(j => j.id)]);
-    fichas.forEach(f => fichasSelecionadas.delete(f.id));
-    jogosSelecionados.clear();
-    if (jogoAberto && jogos.some(j => j.id === jogoAberto.id)) jogoAberto = null;
-    status(`${jogos.length} jogo(s) excluído(s)${fichas.length ? ` com ${fichas.length} ficha(s)` : ""}.`);
-    await recarregar(true);
-  } catch (e) { status("Não consegui excluir os jogos em lote: " + e.message); }
-  finally { criando = false; pararLoading(); atualizarSelecao(); }
+function executarArquivamento(jogos, fichas) {
+  jogos.forEach(j => { j.arquivado = true; jogosSelecionados.delete(j.id); });
+  fichas.forEach(f => { f.arquivada = true; fichasSelecionadas.delete(f.id); });
+  if (jogoAberto && jogos.some(j => j.id === jogoAberto.id)) jogoAberto = null;
+  if (fichaAberta && (fichas.some(f => f.id === fichaAberta.id) ||
+      jogos.some(j => fichaAberta.jogoId === j.id))) fichaAberta = null;
+  salvarMeta(); renderConteudo(); atualizarSelecao();
+  status(`${resumoItens(jogos, fichas)} arquivado(s). Restaure em Arquivados quando quiser.`);
 }
+async function executarExclusao(jogos, fichas) {
+  const fichasDosJogos = jogos.flatMap(j => fichasDoJogoTodas(j.id));
+  const ids = [...new Set([...fichas.map(f => f.id), ...fichasDosJogos.map(f => f.id), ...jogos.map(j => j.id)])];
+  try { await excluirIdsEmLote(ids); }
+  catch (e) { throw new Error("Não consegui excluir: " + e.message); }
+  jogos.forEach(j => jogosSelecionados.delete(j.id));
+  [...fichas, ...fichasDosJogos].forEach(f => fichasSelecionadas.delete(f.id));
+  if (jogoAberto && jogos.some(j => j.id === jogoAberto.id)) jogoAberto = null;
+  if (fichaAberta && (fichas.some(f => f.id === fichaAberta.id) ||
+      jogos.some(j => fichaAberta.jogoId === j.id))) fichaAberta = null;
+  const extra = fichasDosJogos.filter(f => !fichas.some(x => x.id === f.id)).length;
+  status(`${resumoItens(jogos, fichas)} excluído(s)${extra ? `, com ${extra} ficha(s) dos jogos` : ""}.`);
+  await recarregar(true); atualizarSelecao();
+}
+function itensSelecionados() {
+  return {
+    jogos: [...jogosSelecionados].map(id => jogoPorId(id)).filter(j => j && !j.arquivado),
+    fichas: [...fichasSelecionadas].map(id => estado.fichas.find(f => f.id === id)).filter(f => f && !f.arquivada),
+  };
+}
+function arquivarSelecionados() { const { jogos, fichas } = itensSelecionados(); confirmarArquivarExcluir("arquivar", jogos, fichas); }
+function excluirSelecionados() { const { jogos, fichas } = itensSelecionados(); confirmarArquivarExcluir("excluir", jogos, fichas); }
+function excluirSelecionadas() { const { fichas } = itensSelecionados(); confirmarArquivarExcluir("excluir", [], fichas); }
+function arquivarJogosSelecionados() { const { jogos } = itensSelecionados(); confirmarArquivarExcluir("arquivar", jogos, []); }
+function excluirJogosSelecionados() { const { jogos } = itensSelecionados(); confirmarArquivarExcluir("excluir", jogos, []); }
 async function excluirRegistro(tipo, id) {
   if (DEMO) demoStore.set(tipo + "s", demoStore.get(tipo + "s").filter(x => x.id !== id));
   else await api(`https://www.googleapis.com/drive/v3/files/${id}`, { method: "PATCH", body: JSON.stringify({ trashed: true }) });
@@ -2077,19 +2133,16 @@ document.addEventListener("click", async e => {
     const acao = el.dataset.acaoSelecaoJogos;
     if (acao === "limpar") { jogosSelecionados.clear(); renderConteudo(); return; }
     if (acao === "arquivar") { arquivarJogosSelecionados(); return; }
-    if (acao === "excluir") { await excluirJogosSelecionados(); return; }
+    if (acao === "excluir") { excluirJogosSelecionados(); return; }
     return;
   }
   if (el = alvo("[data-acao-selecao]")) {
     const acao = el.dataset.acaoSelecao;
     if (acao === "limpar") { fichasSelecionadas.clear(); atualizarSelecao(); renderConteudo(); return; }
     if (acao === "mover") return abrirMenuContexto("selecao", "", 0, 0, true);
-    if (acao === "arquivar") {
-      [...fichasSelecionadas].forEach(id => { const f = estado.fichas.find(x => x.id === id); if (f) f.arquivada = true; });
-      const n = fichasSelecionadas.size; fichasSelecionadas.clear();
-      salvarMeta(); atualizarSelecao(); renderConteudo(); status(`${n} ficha(s) arquivada(s).`); return;
-    }
-    if (acao === "excluir") { await excluirSelecionadas(); atualizarSelecao(); return; }
+    if (acao === "arquivar") { const { fichas } = itensSelecionados();
+      confirmarArquivarExcluir("arquivar", [], fichas); return; }
+    if (acao === "excluir") { excluirSelecionadas(); return; }
     return;
   }
   if (alvo("#menu-contexto button")) fecharMenuContexto();
@@ -2182,43 +2235,29 @@ document.addEventListener("click", async e => {
   if (el = alvo("[data-convidar]")) return modalConvidar(jogoPorId(el.dataset.convidar));
   if (el = alvo("[data-duplicar-ficha]")) { e.stopPropagation(); return modalDuplicar(estado.fichas.find(f => f.id === el.dataset.duplicarFicha)); }
   if (el = alvo("[data-exportar-ficha]")) { e.stopPropagation(); return exportarFicha(estado.fichas.find(f => f.id === el.dataset.exportarFicha)); }
-  if (el = alvo("[data-arquivar-jogo]")) { e.stopPropagation(); const j = jogoPorId(el.dataset.arquivarJogo);
-    j.arquivado = !j.arquivado; salvarMeta();
-    status(j.arquivado ? `Jogo “${j.nome}” arquivado.` : `Jogo “${j.nome}” desarquivado.`);
-    return renderConteudo(); }
-  if (el = alvo("[data-arquivar-ficha]")) { e.stopPropagation(); const f = estado.fichas.find(x => x.id === el.dataset.arquivarFicha);
-    f.arquivada = !f.arquivada; salvarMeta();
-    if (f.arquivada && fichaAberta && fichaAberta.id === f.id) fichaAberta = null;
-    status(f.arquivada ? `Ficha de ${f.nome} arquivada.` : `Ficha de ${f.nome} desarquivada.`);
-    return renderConteudo(); }
+  if (el = alvo("[data-arquivar-jogo]")) { e.stopPropagation(); const j = jogoPorId(el.dataset.arquivarJogo); if (!j) return;
+    fecharMenuContexto();
+    if (j.arquivado) { j.arquivado = false; salvarMeta();
+      status(`Jogo “${j.nome}” desarquivado.`); return renderConteudo(); }
+    confirmarArquivarExcluir("arquivar", [j], []); return; }
+  if (el = alvo("[data-arquivar-ficha]")) { e.stopPropagation(); const f = estado.fichas.find(x => x.id === el.dataset.arquivarFicha); if (!f) return;
+    fecharMenuContexto();
+    if (f.arquivada) { f.arquivada = false; salvarMeta();
+      status(`Ficha de ${f.nome} desarquivada.`); return renderConteudo(); }
+    confirmarArquivarExcluir("arquivar", [], [f]); return; }
   if (el = alvo("[data-excluir-ficha]")) { e.stopPropagation();
     const f = estado.fichas.find(x => x.id === el.dataset.excluirFicha); if (!f) return;
-    if (!confirm(`Excluir a ficha de “${f.nome}”?${DEMO ? "" : " Vai para a lixeira do Google."} Prefira arquivar se quiser voltar atrás.`)) return;
-    loading("Excluindo ficha…");
-    try { await excluirRegistro("ficha", f.id);
-      fichasSelecionadas.delete(f.id);
-      if (fichaAberta && fichaAberta.id === f.id) fichaAberta = null;
-      status(`Ficha de ${f.nome} excluída.`); await recarregar(true); atualizarSelecao();
-    } catch (err) { status("Não consegui excluir: " + err.message); } finally { pararLoading(); } return; }
-  if (el = alvo("[data-excluir-jogo]")) { e.stopPropagation(); const j = jogoPorId(el.dataset.excluirJogo);
-    const qtd = fichasDoJogo(j.id).length;
-    if (!confirm(`Excluir o jogo “${j.nome}”${qtd ? ` e suas ${qtd} ficha(s)` : ""}?${DEMO ? "" : " Vai para a lixeira do Google."} Prefira arquivar se quiser voltar atrás.`)) return;
-    loading("Excluindo jogo…");
-    try { for (const f of fichasDoJogo(j.id)) await excluirRegistro("ficha", f.id);
-      await excluirRegistro("jogo", j.id); jogosSelecionados.delete(j.id);
-      fichasDoJogo(j.id).forEach(f => fichasSelecionadas.delete(f.id));
-      jogoAberto = null; status("Jogo excluído."); await recarregar();
-    } catch (err) { status("Não consegui excluir: " + err.message); } finally { pararLoading(); } return; }
+    fecharMenuContexto(); confirmarArquivarExcluir("excluir", [], [f]); return; }
+  if (el = alvo("[data-excluir-jogo]")) { e.stopPropagation(); const j = jogoPorId(el.dataset.excluirJogo); if (!j) return;
+    fecharMenuContexto(); confirmarArquivarExcluir("excluir", [j], []); return; }
   if (el = alvo("[data-restaurar]")) { const [tipo, id] = el.dataset.restaurar.split(":");
     const item = tipo === "jogo" ? jogoPorId(id) : estado.fichas.find(f => f.id === id);
     if (tipo === "jogo") item.arquivado = false; else item.arquivada = false;
     salvarMeta(); status("Restaurado para a biblioteca."); return renderConteudo(); }
   if (el = alvo("[data-excluir-definitivo]")) { const [tipo, id] = el.dataset.excluirDefinitivo.split(":");
-    const item = tipo === "jogo" ? jogoPorId(id) : estado.fichas.find(f => f.id === id);
-    if (!confirm(`Excluir definitivamente “${item.nome}”?${DEMO ? "" : " Vai para a lixeira do Google."}`)) return;
-    loading("Excluindo…");
-    try { await excluirRegistro(tipo, id); status("Excluído."); await recarregar(); }
-    catch (err) { status("Não consegui excluir: " + err.message); } finally { pararLoading(); } return; }
+    const item = tipo === "jogo" ? jogoPorId(id) : estado.fichas.find(f => f.id === id); if (!item) return;
+    confirmarArquivarExcluir("excluir", tipo === "jogo" ? [item] : [], tipo === "ficha" ? [item] : []);
+    return; }
   if (el = alvo("[data-aceitar-convite]")) { const c = estado.convites.find(x => x.id === el.dataset.aceitarConvite);
     estado.convites = estado.convites.filter(x => x.id !== c.id);
         estado.compartilhados.unshift({ id: c.jogoIdConvite || uid("compartilhado"), nome: c.jogoNome, sistema: c.sistema, edicao: "",
@@ -2308,6 +2347,27 @@ document.addEventListener("keydown", e => {
     }
   }
   if (e.key === "Escape") fecharModal();
+  // Delete arquiva os selecionados; Shift+Delete exclui permanente
+  // (sempre com modal de confirmacao). So na biblioteca, nunca digitando,
+  // com modal aberto ou editando ficha/mesa.
+  if (e.key === "Delete" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+    const digitandoDelete = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "") ||
+      (e.target && e.target.isContentEditable) ||
+      /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
+    const modalAberto = !$("hub-modal").classList.contains("hidden");
+    const naBiblioteca = !jogoAberto && !fichaAberta &&
+      ["geral", "jogos", "fichas"].includes(vista) &&
+      !$("app").classList.contains("hidden");
+    if (!digitandoDelete && !modalAberto && naBiblioteca) {
+      e.preventDefault();
+      fecharMenuContexto();
+      if (!jogosSelecionados.size && !fichasSelecionadas.size) {
+        status("Selecione jogos ou fichas primeiro: Delete arquiva, Shift+Delete exclui.");
+      } else if (e.shiftKey) excluirSelecionados();
+      else arquivarSelecionados();
+      return;
+    }
+  }
   const digitando = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "");
   if (jogoAberto && !fichaAberta && !digitando) {
     if (e.key === "/") { e.preventDefault(); abaLateral = "chat"; renderConteudo();
