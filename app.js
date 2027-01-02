@@ -575,7 +575,7 @@ function secaoMacros(f) {
   const bonusAtaque = parseInt(d.ataque_bonus) || (bonusTexto ? parseInt(bonusTexto[1])
     : prof + Math.max(modNum(d.atributo_forca), modNum(d.atributo_destreza)));
   const dano = String(d.ataques || "").match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)/i);
-  const pericias = PERICIAS.filter(p => d["pericia_" + p] === "sim");
+  const pericias = PERICIAS.filter(p => bonusPericia(d, p, prof) > 0);
   const botao = (rotulo, formula) => `<button type="button" class="btn btn-mini macro-btn" data-macro-rolar="${esc(formula)}"
     data-macro-rotulo="${esc(f.nome + " · " + rotulo)}" data-jogo-rolagem="${esc(f.jogoId)}">${esc(rotulo)} <span class="muted">${esc(formula)}</span></button>`;
   return `<section class="mesa-painel" aria-label="Macros rápidas">
@@ -613,15 +613,12 @@ function coletarFormFicha() {
   const form = $("form-ficha"); if (!form || !fichaAberta) return;
   new FormData(form).forEach((v, k) => fichaAberta.dados[k] = v);
   form.querySelectorAll('input[type="checkbox"][name]').forEach(c => fichaAberta.dados[c.name] = c.checked ? "sim" : "");
-  // circulos de pericia: nivel mais alto marcado manda (cumulativo)
-  const circulos = form.querySelectorAll("[data-nivel-pericia]");
-  if (circulos.length) {
-    const niveis = {};
-    circulos.forEach(c => { const [p, n] = c.dataset.nivelPericia.split(":");
-      if (c.checked) niveis[p] = Math.max(niveis[p] || 0, parseInt(n) || 0);
-      else if (niveis[p] === undefined) niveis[p] = 0; });
-    Object.entries(niveis).forEach(([p, n]) => definirNivelPericia(fichaAberta.dados, p, n));
-  }
+  // circulos de pericia: Prof./Esp./1/2 sao checkboxes somaveis
+  // independentes, cada um grava a sua flag
+  form.querySelectorAll("[data-pericia-flag]").forEach(c => {
+    const [p, tipo] = c.dataset.periciaFlag.split(":");
+    definirFlagPericia(fichaAberta.dados, p, tipo, c.checked);
+  });
   const ataques = ataquesLista(fichaAberta.dados);
   form.querySelectorAll("[data-ataque]").forEach(inp => { const [i,k] = inp.dataset.ataque.split(":"); if (ataques[i]) ataques[i][k] = inp.value; });
   if (form.querySelector("[data-ataque]") || abaFicha === "ficha") { fichaAberta.dados.ataques_json = JSON.stringify(ataques);
@@ -1163,8 +1160,10 @@ function itensGuiaFicha(f) {
   const talentos = talentosFicha(f);
   const periciasEsperadas = (LIMITE_PERICIAS_CLASSE[classe] || 0) +
     talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.pericias) || 0), 0);
-  const especializacoesEsperadas = talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.especializacoes) || 0), 0);
-  const especializacoesMarcadas = PERICIAS.filter(p => nivelPericia(d, p) >= 2).length;
+  const espEsperadas = especializacoesEsperadas(f);
+  const especializacoesMarcadas = PERICIAS.filter(p => flagsPericia(d, p).esp).length;
+  const meioMarcadas = PERICIAS.filter(p => flagsPericia(d, p).meio && !flagsPericia(d, p).prof);
+  const espSemProf = PERICIAS.filter(p => flagsPericia(d, p).esp && !flagsPericia(d, p).prof);
   const especie = especieCatalogo(d.raca || f.raca || "");
   const itens = [
     ["ficha","nome_personagem","Nome do personagem", !!String(d.nome_personagem || f.nome || "").trim(), "falta",
@@ -1197,15 +1196,22 @@ function itensGuiaFicha(f) {
       itensLista(d).some(i => String(i.nome || "").trim()) || !!d.equipamentos || !!d.armas, "confere",
       "Mochila vazia: anota o equipamento inicial ou compra na lojinha da aba Mochila."],
   ];
-  if (especializacoesEsperadas > 0) itens.splice(6, 0,
-    ["ficha","","Especialização (bônus dobrado)", especializacoesMarcadas >= especializacoesEsperadas, "falta",
-     `Talentos concedem ${especializacoesEsperadas} especialização(ões); marcadas: ${especializacoesMarcadas}. Marca a caixa Esp. numa perícia proficiente.`]);
+  if (espEsperadas.total > 0 || especializacoesMarcadas > 0) itens.splice(6, 0,
+    ["ficha","","Especialização (bônus dobrado)",
+     especializacoesMarcadas === espEsperadas.total && !espSemProf.length, "confere",
+     `${espEsperadas.fontes.length ? "Direito: " + espEsperadas.fontes.join("; ") + ". " : "Nenhuma classe/talento concede especialização nesta ficha. "}Marcadas: ${especializacoesMarcadas} de ${espEsperadas.total}.${espSemProf.length ? " Esp. sem Prof. em " + espSemProf.join(", ") + ": especialização exige proficiência." : ""} Marca Prof. e Esp. na perícia.`]);
+  if (meioMarcadas.length && !versatilidadeBardo(f)) itens.push(
+    ["ficha","","½ Prof. marcado sem Versatilidade do Bardo", false, "confere",
+     `½ Prof. está marcado em ${meioMarcadas.join(", ")}, mas metade do bônus só vem do Faz-Tudo/Versatilidade do Bardo (nível 2) em teste sem proficiência. Confira a marcação.`]);
+  if (versatilidadeBardo(f)) itens.push(
+    ["ficha","","Versatilidade do Bardo (½ Prof.)", true, "confere",
+     "Bardo nível 2+: marca ½ Prof. nas perícias sem proficiência para somar metade do bônus (arredondado para baixo)."]);
   if (nivel >= 3) itens.push(["ficha","subclasse","Subclasse escolhida (nível 3+)", !!d.subclasse, "falta",
     `Nível ${nivel}: já passou da hora de escolher a subclasse${classe ? " de " + classe : ""}.`]);
   if (conjurador) {
     itens.push(["magias","","Espaços de magia definidos", espacosLista(d).some(e => parseInt(e.total) > 0), "falta",
       "Passar de nível preenche a tabela da classe; ou anota manualmente na aba Magias."]);
-    itens.push(["magias","magias_preparadas","Magias preparadas/conhecidas",
+    itens.push(["magias","","Magias preparadas/conhecidas",
       !!(d.magias_preparadas || d.magias_conhecidas || d.truques), "falta",
       "Classe conjuradora sem magia: adiciona do catálogo na aba Magias."]);
   }
@@ -1229,11 +1235,10 @@ function guiaHtml(f) {
     </button></li>`;
   const prefsGuia = guiaPrefs();
   if (prefsGuia.fechado) return `<button type="button" class="guia-reabrir" data-guia-flutuante="abrir" title="Abrir o guia de criação">🧭 Guia · ${pct}%</button>`;
-  return `<aside class="doca-pendencias guia-flutuante${prefsGuia.minimizado ? " guia-minimizado" : ""}" id="guia-criacao" aria-label="Guia de criação da ficha">
+  return `<aside class="doca-pendencias guia-flutuante" id="guia-criacao" aria-label="Guia de criação da ficha">
     <div class="guia-topo guia-cabecalho" title="Arraste para mover o guia"><h3>⠿ Guia de criação · ${pct}%</h3>
       <span class="muted">${feitos.length} de ${itens.length} itens${pend.length ? ` · faltam ${pend.length}` : ""}</span>
       <button type="button" class="btn btn-mini" data-guia-alternar>${recolhido ? "Mostrar passos" : "Recolher guia"}</button>
-      <button type="button" class="btn btn-mini" data-guia-flutuante="minimizar" aria-label="${prefsGuia.minimizado ? "Expandir" : "Minimizar"} o guia">${prefsGuia.minimizado ? "▢" : "—"}</button>
       <button type="button" class="btn btn-mini" data-guia-flutuante="fechar" aria-label="Fechar o guia">✕</button></div>
     <div class="guia-alca guia-alca-altura" data-guia-redimensionar="altura" title="Arraste para ajustar a altura" aria-hidden="true"></div>
     <div class="guia-alca guia-alca-largura" data-guia-redimensionar="largura" title="Arraste para ajustar a largura" aria-hidden="true"></div>
@@ -1311,17 +1316,16 @@ function telaFicha(f) {
       ${metodoAtributosHtml(f)}`)}
     </div>
     <div class="ficha-coluna">
-    ${painel("Perícias", `<div class="pericias-cabecalho" aria-hidden="true"><span></span><span class="pericia-nivel-rotulo" title="Proficiente">Prof.</span><span class="pericia-nivel-rotulo" title="Especialização: bônus dobrado">Esp.</span><span class="pericia-nivel-rotulo" title="Maestria: bônus triplicado">Mest.</span><span></span><span class="pericia-nivel-rotulo">Total</span></div>
-      <div class="pericias-lista${PERICIAS.some(p=>nivelPericia(d,p)>=1)?"":" campo-faltando"}">
-      ${PERICIAS.map(p=>{const nivel=nivelPericia(d,p);const atr=PERICIA_ATRIBUTO[p];
+    ${painel("Perícias", `<div class="pericias-lista${PERICIAS.some(p=>flagsPericia(d,p).prof)?"":" campo-faltando"}">
+      ${PERICIAS.map(p=>{const fl=flagsPericia(d,p);const atr=PERICIA_ATRIBUTO[p];
         const total=modNum(d["atributo_"+atr])+bonusPericia(d,p,prof);
-        const circulo=(n,rotulo)=>`<label class="pericia-circulo" title="${rotulo} em ${p}"><input type="checkbox" data-nivel-pericia="${esc(p)}:${n}" aria-label="${rotulo} em ${p}"${nivel>=n?" checked":""}></label>`;
+        const circulo=(tipo,rotulo,titulo)=>`<label class="pericia-circulo" title="${titulo} em ${p}"><span class="pericia-circulo-rotulo">${rotulo}</span><input type="checkbox" data-pericia-flag="${esc(p)}:${tipo}" aria-label="${titulo} em ${p}"${fl[tipo]?" checked":""}></label>`;
         return `<div class="pericia-linha">
-        ${circulo(1,"Proficiente")}${circulo(2,"Especialização")}${circulo(3,"Maestria")}
+        ${circulo("prof","Prof.","Proficiente")}${circulo("esp","Esp.","Especialização (bônus dobrado)")}${circulo("meio","½ Prof.","Metade do bônus (Versatilidade do Bardo)")}
         <span class="pericia-nome">${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span>
         <button type="button" class="pericia-total" data-pericia-total="${esc(p)}" data-macro-rolar="1d20${fmtMod(total)}"
           data-macro-rotulo="${esc(f.nome+" · "+p)}" data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar ${p}">${fmtMod(total)}</button></div>`;}).join("")}
-      </div><p class="muted">Círculos da ficha de papel: <b>Prof.</b> proficiente (+proficiência), <b>Esp.</b> especialização (dobrado), <b>Mest.</b> maestria (triplicado). Marcar um nível marca os anteriores. Toque no número para rolar.</p>${avisoPericiasHtml(f)}`)}
+      </div><p class="muted">Círculos somáveis, cada um por si: <b>Prof.</b> soma a proficiência, <b>Esp.</b> soma de novo (dobrado, exige Prof.), <b>½ Prof.</b> soma metade arredondada para baixo só sem proficiência (Versatilidade do Bardo nível 2). Toque no número para rolar.</p>${avisoPericiasHtml(f)}`)}
     ${painel("Talentos", talentosHtml(f))}
     </div>
     <div class="ficha-coluna">
@@ -1384,16 +1388,7 @@ function telaFicha(f) {
       ${autoMagia ? `<p class="muted">Automático: ${esc(autoMagia.conta)}. Ajustar o total pelos botões vira manual e o app não sobrescreve.</p>` : ""}
       ${pactoAtual && pactoAtual.qtd ? `<p class="muted"><b>Magia de Pacto (Bruxo ${pactoAtual.nivel}):</b> ${pactoAtual.qtd} espaço(s) de ${pactoAtual.circulo}º círculo, recuperados em descanso curto — separados da tabela acima.</p>` : ""}
       <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo (restaura espaços e PV)</button>`)}
-    ${painel("Magias", `<div class="campos">
-      ${campoFicha(d,"truques","Truques","textarea")}
-      ${campoFicha(d,"magias_conhecidas","Magias conhecidas","textarea")}
-      ${campoFicha(d,"magias_preparadas","Magias preparadas","textarea")}</div>
-      ${autoMagia && autoMagia.porClasse.length > 1 ? `<p class="muted">Multiclasse: anote a classe ao lado de cada magia (ex.: “Bola de Fogo (Mago)”) para saber de qual lista ela veio; os espaços seguem a tabela combinada e o pacto fica separado.</p>` : ""}`)}
-    ${painel("Catálogo de magias", `<input type="search" id="busca-magia" placeholder="Buscar magia do catálogo…" aria-label="Buscar magia">
-      <div class="catalogo-magias" id="catalogo-magias">${CATALOGO_MAGIAS.filter(m=>fontePermitida(f,m.fonte)).map(m=>
-        `<div class="magia-item" data-magia-nome="${esc(m.nome.toLowerCase())}"><span><b>${m.nome}</b> <small>${m.nivel===0?"Truque":m.nivel+"º nível"} · ${m.escola}</small><span class="selo-fonte">${esc(m.fonte)}</span></span>
-        <button type="button" class="btn btn-mini" data-adicionar-magia="${esc(m.nome)}">+ Preparar</button></div>`).join("")}</div>
-      <p class="muted">Catálogo resumido embutido (nome/nível/escola). O catálogo completo do espaço (489 magias) não veio para o HUB ainda.</p>`)}
+    ${painel("Magias do personagem", magiasHtml(f))}
   </div>`;
   const abaMochila = `<div class="ficha-grade">
     ${painel("Moedas", `<div class="campos moedas">
@@ -1412,9 +1407,9 @@ function telaFicha(f) {
         <input data-item="${i}:valor_pago" type="number" step="0.01" min="0" value="${esc(it.valor_pago??"")}" placeholder="Valor pago (PO)" aria-label="Valor pago em PO">
         <input data-item="${i}:data_aquisicao" type="date" value="${esc(it.data_aquisicao||"")}" aria-label="Data de aquisição" title="Data de aquisição">
         <input data-item="${i}:fonte" value="${esc(it.fonte||"")}" placeholder="Fonte (ex.: Livro do Jogador)" aria-label="Fonte do item"></div>`).join("") || '<p class="muted">Mochila vazia.</p>'}
-      </div><button type="button" class="btn btn-mini" data-adicionar-item>+ Adicionar item</button>
+      </div><div class="hub-acoes"><button type="button" class="btn" data-adicionar-item>+ Adicionar item</button></div>
+      <p class="muted">Adicionar abre o catálogo com a lojinha (comprar do saldo, kits prontos) e a criação de item novo.</p>
       <p class="muted">Peso dos itens: <b>${pesoTotal.toFixed(1).replace(".",",")}</b></p>`)}
-    ${painel("Lojinha e equipamento inicial", lojinhaHtml(f))}
     ${painel("Equipamento", `<div class="campos">
       ${campoFicha(d,"armas","Armas","textarea")}${campoFicha(d,"armaduras","Armaduras e escudo","textarea")}
       ${campoFicha(d,"equipamentos","Equipamentos","textarea")}${campoFicha(d,"itens","Itens especiais","textarea")}</div>`)}
@@ -1425,7 +1420,7 @@ function telaFicha(f) {
     ${painel("Personalidade", `<div class="campos">
       ${campoFicha(d,"personalidade","Traços de personalidade","textarea")}${campoFicha(d,"ideais","Ideais","textarea")}
       ${campoFicha(d,"vinculos","Vínculos","textarea")}${campoFicha(d,"defeitos","Defeitos","textarea")}</div>`)}
-    ${painel("Anotações", `<div class="campos">${campoFicha(d,"anotacoes","Anotações pessoais","textarea")}</div>`)}
+    ${painel("Anotações", anotacoesHtml(f))}
   </div>`;
   const paineis = { ficha: abaFichaHtml, magias: abaMagias, mochila: abaMochila, notas: abaNotas,
     log: abaLogHtml(f), config: abaConfigHtml(f) };
@@ -1454,16 +1449,16 @@ function telaFicha(f) {
     <div class="faixa-stat"><span>Proficiência</span><b id="faixa-proficiencia">${fmtMod(prof)}</b></div>
     <button type="button" class="faixa-stat faixa-rolar ${d.inspiracao==="sim"?"inspirado":""}" data-alternar-inspiracao aria-pressed="${d.inspiracao==="sim"}"><span>Inspiração</span><b>${d.inspiracao==="sim"?"★":"☆"}</b></button>
     ${seletorModoRolagem()}
+    <button type="button" class="btn btn-mini" data-abrir-rolador>🎲 Dados</button>
     <button type="button" class="btn btn-mini" data-descanso-curto>Descanso curto</button>
     <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo</button>
   </div>
   ${secaoMacros(f)}
   <div class="ficha-com-lateral">
-  <nav class="ficha-lateral" role="tablist" aria-label="Seções da ficha">${ABAS.map(([id,rotulo])=>
+  <nav class="ficha-lateral ficha-nav-topo" role="tablist" aria-label="Seções da ficha">${ABAS.map(([id,rotulo])=>
     `<button type="button" role="tab" data-aba="${id}" class="${abaFicha===id?"ativa":""}" aria-selected="${abaFicha===id}">${ICONE_ABA[id] || ""}<span>${rotulo}</span></button>`).join("")}</nav>
   <form id="form-ficha" class="painel-aba">${paineis[abaFicha]||paineis.ficha}</form>
   </div>
-  ${painelRolador(f.jogoId)}
   ${guiaHtml(f)}
   <p class="muted">Autosave ligado: alterações gravam sozinhas ${DEMO?"neste navegador (demo)":"na planilha da ficha, na sua conta Google"}.</p>`;
 }
@@ -1777,6 +1772,9 @@ async function criarFichaRegistro(dados, dadosExtra, silencioso) {
     logNovo.unshift({ em: new Date().toISOString(), tipo: "equipamento", texto: `Ouro inicial recebido: ${ouro} PO para comprar equipamento na lojinha.` });
   }
   if (!valores.log_json) valores.log_json = JSON.stringify(logNovo);
+  (RESISTENCIAS_CLASSE[valores.classe] || []).forEach(k => {
+    if (valores["salvaguarda_" + k] === undefined) valores["salvaguarda_" + k] = "sim"; });
+  if (valores.classe && !valores.resistencias_auto_classe) valores.resistencias_auto_classe = valores.classe;
   if (!valores.dado_vida && DADO_VIDA_CLASSE[valores.classe]) valores.dado_vida = valores.nivel + "d" + DADO_VIDA_CLASSE[valores.classe];
   if (!valores.bonus_proficiencia) valores.bonus_proficiencia = 2 + Math.floor((valores.nivel - 1) / 4);
   const item = await criarPlanilha("ficha", dados.nome, [["campo","valor"], ...Object.entries(valores)]);
@@ -1951,6 +1949,11 @@ function ligarAutosave() {
     atualizarDerivados(); atualizarGuia(); agendarAutosave();
   });
   form.addEventListener("change", e => {
+    if (fichaAberta && e.target.name && e.target.name.startsWith("salvaguarda_")) {
+      const manuais = jsonSeguro(fichaAberta.dados.resistencias_manuais_json, {});
+      manuais[e.target.name.slice("salvaguarda_".length)] = true;
+      fichaAberta.dados.resistencias_manuais_json = JSON.stringify(manuais);
+    }
     const cfgAntes = fichaAberta ? JSON.stringify(configFicha(fichaAberta)) : "";
     coletarFormFicha();
     if (fichaAberta && e.target.dataset && (e.target.dataset.cfg || e.target.dataset.fontePermitida)) {
@@ -1975,6 +1978,8 @@ function atualizarDerivados() {
   ATRIBUTOS.forEach(([k]) => {
     const m = $("mod-" + k); if (m) m.textContent = mod(d["atributo_" + k]);
     const s = $("salva-" + k); if (s) s.textContent = fmtMod(modNum(d["atributo_" + k]) + (d["salvaguarda_" + k] === "sim" ? prof : 0));
+    const caixaSalva = document.querySelector(`#form-ficha [name="salvaguarda_${k}"]`);
+    if (caixaSalva) caixaSalva.checked = d["salvaguarda_" + k] === "sim";
   });
   document.querySelectorAll("[data-pericia-total]").forEach(el => {
     const p = el.dataset.periciaTotal;
@@ -2816,27 +2821,44 @@ document.addEventListener("click", async e => {
     inp.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
-  if (el = alvo("[data-adicionar-talento]")) { coletarFormFicha(); adicionarTalento(fichaAberta, el.dataset.adicionarTalento); return; }
+  if (alvo("[data-abrir-adicionar-talento]")) { coletarFormFicha(); return modalAdicionarTalento(fichaAberta); }
+  if (el = alvo("[data-adicionar-talento]")) { coletarFormFicha();
+    const buscaTal = ($("busca-talento") || {}).value || "";
+    adicionarTalento(fichaAberta, el.dataset.adicionarTalento);
+    if (modalAberto()) modalAdicionarTalento(fichaAberta, buscaTal);
+    return; }
   if (el = alvo("[data-remover-talento]")) { coletarFormFicha(); removerTalento(fichaAberta, parseInt(el.dataset.removerTalento)); return; }
-  if (alvo("[data-novo-talento]")) { coletarFormFicha(); return modalNovoTalento(fichaAberta); }
+  if (alvo("[data-novo-talento]")) { coletarFormFicha();
+    const buscaTal = ($("busca-talento") || {}).value || "";
+    return modalNovoTalento(fichaAberta, modalAberto() ? () => modalAdicionarTalento(fichaAberta, buscaTal) : null); }
   if (el = alvo("[data-excluir-talento-usuario]")) { coletarFormFicha();
-    excluirTalentoUsuario(fichaAberta, el.dataset.excluirTalentoUsuario); return; }
+    const buscaTal = ($("busca-talento") || {}).value || "";
+    excluirTalentoUsuario(fichaAberta, el.dataset.excluirTalentoUsuario);
+    if (modalAberto()) modalAdicionarTalento(fichaAberta, buscaTal);
+    return; }
   if (el = alvo("[data-rolar-dado]")) {
     rolagemQtd = Math.min(100, Math.max(1, parseInt(($("rolag-qtd") || {}).value) || 1));
     rolagemMod = parseInt(($("rolag-mod") || {}).value) || 0;
     coletarFormFicha();
     rolarFormula(`${rolagemQtd}d${el.dataset.rolarDado}${rolagemMod ? fmtMod(rolagemMod) : ""}`,
       `d${el.dataset.rolarDado}`, el.dataset.jogoRolagem);
-    return renderConteudo(); }
+    renderConteudo();
+    if (modalAberto()) modalRolador(el.dataset.jogoRolagem);
+    return; }
   if (el = alvo("[data-rolar-formula]")) {
     coletarFormFicha();
-    if (rolarFormula(($("rolag-formula") || {}).value, "Rolagem livre", el.dataset.jogoRolagem)) renderConteudo();
+    if (rolarFormula(($("rolag-formula") || {}).value, "Rolagem livre", el.dataset.jogoRolagem)) {
+      renderConteudo();
+      if (modalAberto()) modalRolador(el.dataset.jogoRolagem);
+    }
     return; }
   if (el = alvo("[data-macro-rolar]")) {
     coletarFormFicha();
     rolarFormula(el.dataset.macroRolar, el.dataset.macroRotulo, el.dataset.jogoRolagem);
     return renderConteudo(); }
-  if (alvo("[data-limpar-rolagens]")) { historicoStore.set([]); status("Histórico de rolagens limpo."); return renderConteudo(); }
+  if (alvo("[data-abrir-rolador]")) { coletarFormFicha(); return modalRolador(fichaAberta ? fichaAberta.jogoId : ""); }
+  if (alvo("[data-limpar-rolagens]")) { historicoStore.set([]); status("Histórico de rolagens limpo.");
+    renderConteudo(); if (modalAberto()) modalRolador(fichaAberta ? fichaAberta.jogoId : ""); return; }
   if (alvo("[data-nova-macro]")) { coletarFormFicha(); return modalMacro(fichaAberta); }
   if (el = alvo("[data-excluir-macro]")) {
     coletarFormFicha();
@@ -2856,7 +2878,9 @@ document.addEventListener("click", async e => {
     if (!confirm(`Excluir a nota “${nota ? nota.titulo : ""}” do journal?`)) return;
     jogo.journal = jogo.journal.filter(n => n.id !== notaId); salvarMeta();
     status("Nota excluída do journal."); return renderConteudo(); }
-  if (el = alvo("[data-modo-rolagem]")) { modoRolagem = el.dataset.modoRolagem; coletarFormFicha(); return renderConteudo(); }
+  if (el = alvo("[data-modo-rolagem]")) { modoRolagem = el.dataset.modoRolagem; coletarFormFicha(); renderConteudo();
+    if (modalAberto() && $("rolag-formula")) modalRolador(fichaAberta ? fichaAberta.jogoId : "");
+    return; }
   if (el = alvo("[data-token-pv]")) { const f = estado.fichas.find(x => x.id === tokenSelecionado);
     if (f) { const max = parseInt((f.dados||{}).pv_maximo) || Infinity;
       const novo = Math.max(0, Math.min(max, (parseInt((f.dados||{}).pv_atual)||0) + parseInt(el.dataset.tokenPv)));
@@ -2964,20 +2988,73 @@ document.addEventListener("click", async e => {
   if (el = alvo("[data-remover-ataque]")) { coletarFormFicha();
     const a = ataquesLista(fichaAberta.dados); a.splice(parseInt(el.dataset.removerAtaque), 1);
     fichaAberta.dados.ataques_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
-  if (alvo("[data-adicionar-item]")) { coletarFormFicha();
+  if (alvo("[data-adicionar-item]")) { coletarFormFicha(); return modalAdicionarItem(fichaAberta); }
+  if (alvo("[data-item-avulso]")) { coletarFormFicha();
     const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "", observacao: "", origem: "Adicionado manualmente", pago: "", valor_pago: "", fonte: "Meus conteúdos", data_aquisicao: new Date().toISOString().slice(0,10) });
-    registrarLog(fichaAberta, "equipamento", "Item adicionado manualmente à mochila.");
-    fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
+    registrarLog(fichaAberta, "equipamento", "Item avulso adicionado à mochila.");
+    fichaAberta.dados.itens_json = JSON.stringify(a); retornoModalItens = false;
+    fecharModal(); agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-novo-item]")) { coletarFormFicha(); return modalNovoItem(fichaAberta); }
+  if (el = alvo("[data-comprar-item-modal]")) { coletarFormFicha();
+    const [idx, pago] = el.dataset.comprarItemModal.split(":");
+    comprarItemLoja(fichaAberta, pago === "sim", parseInt(idx), parseInt(($("loja-qtd") || {}).value) || 1);
+    return; }
+  if (el = alvo("[data-adicionar-item-usuario]")) { coletarFormFicha();
+    const item = itensUsuario(fichaAberta)[parseInt(el.dataset.adicionarItemUsuario)];
+    if (item) {
+      const qtd = Math.max(1, parseInt(($("loja-qtd") || {}).value) || 1);
+      const a = itensLista(fichaAberta.dados);
+      a.push({ nome: item.nome, qtd, peso: item.peso || "", observacao: item.observacao || "",
+        origem: "Catálogo criado por você", pago: "", valor_pago: "",
+        fonte: item.fonte || "Meus conteúdos", data_aquisicao: new Date().toISOString().slice(0,10) });
+      fichaAberta.dados.itens_json = JSON.stringify(a);
+      registrarLog(fichaAberta, "equipamento", `Item adicionado: ${item.nome} × ${qtd} (Meus conteúdos).`);
+      agendarAutosave(); renderConteudo(); status(`“${item.nome}” entrou na mochila.`);
+      if (modalAberto()) modalAdicionarItem(fichaAberta);
+    }
+    return; }
+  if (el = alvo("[data-excluir-item-usuario]")) { coletarFormFicha();
+    const meus = itensUsuario(fichaAberta);
+    const fora = meus.splice(parseInt(el.dataset.excluirItemUsuario), 1)[0];
+    fichaAberta.dados.itens_usuario_json = JSON.stringify(meus);
+    if (fora) registrarLog(fichaAberta, "equipamento", `Item criado excluído do catálogo: ${fora.nome}.`);
+    agendarAutosave(); renderConteudo();
+    if (modalAberto()) modalAdicionarItem(fichaAberta);
+    return; }
   if (el = alvo("[data-remover-item]")) { coletarFormFicha();
     const a = itensLista(fichaAberta.dados); const removido = a.splice(parseInt(el.dataset.removerItem), 1)[0];
     if (removido && removido.nome) registrarLog(fichaAberta, "equipamento", `Item removido da mochila: ${removido.nome}.`);
     fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
-  if (el = alvo("[data-adicionar-magia]")) { coletarFormFicha(); const d = fichaAberta.dados;
-    const nome = el.dataset.adicionarMagia;
-    const atuais = String(d.magias_preparadas || "").split("\n").map(s => s.trim()).filter(Boolean);
-    if (!atuais.includes(nome)) atuais.push(nome);
-    d.magias_preparadas = atuais.join("\n");
-    status(`“${nome}” entrou nas magias preparadas.`); agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-abrir-adicionar-magia]")) { coletarFormFicha(); return modalAdicionarMagia(fichaAberta); }
+  if (alvo("[data-nova-magia]")) { coletarFormFicha(); return modalNovaMagia(fichaAberta); }
+  if (el = alvo("[data-adicionar-magia]")) { coletarFormFicha();
+    const buscaMag = ($("busca-magia") || {}).value || "";
+    const destinoMag = ($("destino-magia") || {}).value || "";
+    adicionarMagia(fichaAberta, el.dataset.adicionarMagia, destinoMag || undefined);
+    if (modalAberto()) modalAdicionarMagia(fichaAberta, buscaMag);
+    return; }
+  if (el = alvo("[data-remover-magia]")) { coletarFormFicha(); removerMagia(fichaAberta, el.dataset.removerMagia); return; }
+  if (el = alvo("[data-excluir-magia-usuario]")) { coletarFormFicha();
+    const buscaMag = ($("busca-magia") || {}).value || "";
+    const minhas = magiasUsuario(fichaAberta).filter(m => m.nome !== el.dataset.excluirMagiaUsuario);
+    fichaAberta.dados.magias_usuario_json = JSON.stringify(minhas);
+    registrarLog(fichaAberta, "magia", `Magia criada excluída do catálogo: ${el.dataset.excluirMagiaUsuario}.`);
+    agendarAutosave(); renderConteudo();
+    if (modalAberto()) modalAdicionarMagia(fichaAberta, buscaMag);
+    return; }
+  if (alvo("[data-nova-anotacao]")) { coletarFormFicha(); return modalAnotacao(fichaAberta); }
+  if (el = alvo("[data-editar-anotacao]")) { coletarFormFicha(); return modalAnotacao(fichaAberta, el.dataset.editarAnotacao); }
+  if (el = alvo("[data-excluir-anotacao]")) { coletarFormFicha();
+    const lista = anotacoesLista(fichaAberta);
+    const nota = lista.find(a => a.id === el.dataset.excluirAnotacao);
+    abrirModal("Excluir anotação", `<p>Excluir a anotação <b>${esc(nota ? nota.titulo || "sem título" : "")}</b>?</p>
+      <p class="muted">${esc(nota ? String(nota.texto).slice(0, 160) : "")}</p>`,
+      async () => {
+        salvarAnotacoes(fichaAberta, lista.filter(a => a.id !== el.dataset.excluirAnotacao));
+        registrarLog(fichaAberta, "nota", `Anotação excluída: ${nota ? nota.titulo || "sem título" : ""}.`);
+        agendarAutosave(); renderConteudo(); status("Anotação excluída.");
+      }, "Excluir anotação", { confirmacao: true, focoCancelar: true, classeEnviar: "perigo" });
+    return; }
   if (alvo("[data-escolher-antecedente]")) { coletarFormFicha(); return modalAntecedente(fichaAberta); }
   if (el = alvo("[data-origem-talento]")) { coletarFormFicha(); return modalOrigemTalento(fichaAberta, parseInt(el.dataset.origemTalento)); }
   if (alvo("[data-editar-retrato]")) { coletarFormFicha(); return modalRetrato(fichaAberta); }
@@ -3010,7 +3087,10 @@ document.addEventListener("click", async e => {
     agendarAutosave(); return renderConteudo(); }
   if (el = alvo("[data-aba]")) { // preserva o que foi digitado na aba atual
     coletarFormFicha();
-    abaFicha = el.dataset.aba; return renderConteudo(); }
+    abaFicha = el.dataset.aba; renderConteudo();
+    const formAba = $("form-ficha");
+    if (formAba && formAba.scrollIntoView) formAba.scrollIntoView({ behavior: "smooth", block: "start" });
+    return; }
   if (alvo("[data-voltar-jogos]")) { jogoAberto = null; vista = "jogos"; return renderConteudo(); }
   if (el = alvo("[data-selecionar-ficha],[data-selecionar-jogo]")) return;
   if (el = alvo("[data-abrir-ficha]")) { ancoraSelecao = { tipo: "ficha", id: el.dataset.abrirFicha }; focoExplorador = { tipo: "ficha", id: el.dataset.abrirFicha }; return abrirFicha(el.dataset.abrirFicha); }
@@ -3018,13 +3098,10 @@ document.addEventListener("click", async e => {
     if (j) { jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 }); } return; }
 });
 document.addEventListener("change", e => {
-  const circuloPericia = e.target.closest("[data-nivel-pericia]");
+  const circuloPericia = e.target.closest("[data-pericia-flag]");
   if (circuloPericia && fichaAberta) {
-    const [p, n] = circuloPericia.dataset.nivelPericia.split(":");
-    const nivel = circuloPericia.checked ? parseInt(n) : parseInt(n) - 1;
-    definirNivelPericia(fichaAberta.dados, p, nivel);
-    document.querySelectorAll(`[data-nivel-pericia^="${p}:"]`).forEach(c => {
-      c.checked = nivel >= parseInt(c.dataset.nivelPericia.split(":")[1]); });
+    const [p, tipo] = circuloPericia.dataset.periciaFlag.split(":");
+    definirFlagPericia(fichaAberta.dados, p, tipo, circuloPericia.checked);
     aplicarCombateAutomatico(fichaAberta); atualizarDerivados(); atualizarGuia(); agendarAutosave();
     return;
   }
@@ -3624,7 +3701,9 @@ function avisoPericiasHtml(f) {
   const acima = marcadas > limite;
   if (acima) d.pericias_aviso = `${marcadas} perícias proficientes, acima do limite ${limite} de ${classe}.`;
   else delete d.pericias_aviso;
-  return `<p class="${acima && cfg.limitePericias ? "aviso-regra" : "muted"}">Perícias proficientes: <b>${marcadas}</b> · limite da classe (${esc(classe)}): <b>${limite}</b>${cfg.limitePericias ? "" : " · limite desligado nas Configurações"}${acima ? " ⚠ acima do limite (antecedente pode conceder extras; fica registrado na ficha)" : ""}</p>`;
+  const esp = especializacoesEsperadas(f);
+  const espMarcadas = PERICIAS.filter(p => flagsPericia(d, p).esp).length;
+  return `<p class="${acima && cfg.limitePericias ? "aviso-regra" : "muted"}">Perícias proficientes: <b>${marcadas}</b> · limite da classe (${esc(classe)}): <b>${limite}</b>${cfg.limitePericias ? "" : " · limite desligado nas Configurações"}${acima ? " ⚠ acima do limite (antecedente pode conceder extras; fica registrado na ficha)" : ""} · Especializações: <b>${espMarcadas}</b> de <b>${esp.total}</b>${esp.fontes.length ? " (" + esc(esp.fontes.join("; ")) + ")" : ""}${versatilidadeBardo(f) ? " · Versatilidade do Bardo ativa: ½ Prof. nas sem proficiência" : ""}</p>`;
 }
 function metodoAtributosHtml(f) {
   const d = f.dados || {}, cfg = configFicha(f);
@@ -3691,21 +3770,83 @@ LOJA_ITENS.forEach(item => { if (!item[2]) item[2] = FONTE_LIVRO_JOGADOR; });
 KITS_INICIAIS.forEach(kit => { if (!kit.fonte) kit.fonte = FONTE_LIVRO_JOGADOR; });
 function lojinhaHtml(f) {
   const d = f.dados || {}, cfg = configFicha(f);
-  return `<p class="muted">Saldo: <b>${saldoPO(d).toFixed(2).replace(".", ",")} PO</b> · equipamento inicial configurado: <b>${esc(cfg.equipamentoInicial)}</b>. Catálogo básico parcial com preços usuais, fonte: ${FONTE_LIVRO_JOGADOR}; item fora da lista entra pelo botão Adicionar item.</p>
+  const meus = itensUsuario(f);
+  const linhaLoja = (nome, preco, fonte, acao) => `<div class="magia-item" data-item-nome="${esc(nome.toLowerCase())}" data-item-fonte="${esc(fonte || "")}">
+    <div><b>${esc(nome)}</b><span class="selo-fonte">${esc(fonte || FONTE_LIVRO_JOGADOR)}</span>
+    <small>${preco === null ? "item criado por você" : String(preco).replace(".", ",") + " PO"}</small></div>
+    <span class="hub-acoes">${acao}</span></div>`;
+  return `<p class="muted">Saldo: <b>${saldoPO(d).toFixed(2).replace(".", ",")} PO</b> · equipamento inicial configurado: <b>${esc(cfg.equipamentoInicial)}</b>. Comprar debita das moedas e registra no log; sem saldo, o app pergunta se quer registrar sem pagar.</p>
   <div class="campos">
-    <label class="campo"><span>Item da lojinha</span><select id="loja-item">
-      ${LOJA_ITENS.map(([nome, preco, fonte], i) => fontePermitida(f, fonte) ? `<option value="${i}">${esc(nome)} — ${String(preco).replace(".", ",")} PO</option>` : "").join("")}
-    </select></label>
+    <label class="campo"><span>Buscar item</span><input type="search" id="busca-item" placeholder="Nome do item…" aria-label="Buscar item"></label>
+    <label class="campo"><span>Fonte</span><select id="filtro-fonte-item"><option value="">Todas</option>
+      ${[...new Set([...LOJA_ITENS.map(i => i[2] || FONTE_LIVRO_JOGADOR), ...meus.map(i => i.fonte || "Meus conteúdos")])]
+        .map(fonte => `<option value="${esc(fonte)}">${esc(fonte)}</option>`).join("")}</select></label>
     <label class="campo"><span>Quantidade</span><input id="loja-qtd" type="number" min="1" value="1"></label>
   </div>
-  <div class="hub-acoes">
-    <button type="button" class="btn-primario" data-comprar-item>Comprar (paga do saldo)</button>
-    <button type="button" class="btn" data-adicionar-sem-pagar>Adicionar sem pagar</button>
+  <div class="modal-catalogo" id="catalogo-itens">
+    ${LOJA_ITENS.map(([nome, preco, fonte], i) => fontePermitida(f, fonte) ? linhaLoja(nome, preco, fonte,
+      `<button type="button" class="btn btn-mini" data-comprar-item-modal="${i}:sim">Comprar</button>
+       <button type="button" class="btn btn-mini" data-comprar-item-modal="${i}:nao">Sem pagar</button>`) : "").join("")}
+    ${meus.map((item, i) => linhaLoja(item.nome, item.preco === "" || item.preco === undefined ? null : item.preco, item.fonte || "Meus conteúdos",
+      `<button type="button" class="btn btn-mini" data-adicionar-item-usuario="${i}">+ Adicionar</button>
+       <button type="button" class="btn btn-mini perigo" data-excluir-item-usuario="${i}" aria-label="Excluir item criado ${esc(item.nome)}">Excluir</button>`)).join("")}
   </div>
-  <h4>Kits prontos</h4>
+  <h4>Kits prontos (lojinha)</h4>
   <div class="hub-acoes">${KITS_INICIAIS.map((kit, i) => fontePermitida(f, kit.fonte) ?
     `<button type="button" class="btn btn-mini" data-comprar-kit="${i}" title="${esc(kit.itens.join(", "))}">${esc(kit.nome)} — ${kit.preco} PO</button>` : "").join("")}</div>
-  <p class="muted">Comprar debita das moedas e registra no log. Sem saldo, o app pergunta se quer registrar sem pagar.</p>`;
+  <div class="hub-acoes" style="margin-top:12px">
+    <button type="button" class="btn" data-novo-item>+ Criar item novo</button>
+    <button type="button" class="btn" data-item-avulso>Item avulso (linha editável)</button>
+  </div>`;
+}
+function itensUsuario(f) {
+  const l = jsonSeguro(((f || {}).dados || {}).itens_usuario_json, []);
+  return Array.isArray(l) ? l : [];
+}
+let retornoModalItens = false;
+function modalAdicionarItem(f) {
+  if (!f) return;
+  retornoModalItens = true;
+  abrirModal("Adicionar item", lojinhaHtml(f), async () => { retornoModalItens = false; }, "Fechar");
+  const filtrar = () => {
+    const q = (($("busca-item") || {}).value || "").toLowerCase();
+    const fonte = ($("filtro-fonte-item") || {}).value || "";
+    document.querySelectorAll("#catalogo-itens .magia-item").forEach(el => {
+      el.style.display = el.dataset.itemNome.includes(q) &&
+        (!fonte || el.dataset.itemFonte === fonte) ? "" : "none";
+    });
+  };
+  ["busca-item", "filtro-fonte-item"].forEach(id => {
+    const el = $(id); if (el) el.oninput = filtrar;
+  });
+  const busca = $("busca-item");
+  if (busca) busca.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
+}
+function modalNovoItem(f) {
+  if (!f) return;
+  abrirModal("Criar item novo", `<div class="campos">
+    <label class="campo largo"><span>Nome do item *</span><input name="nome" required placeholder="Ex.: Corda de seda"></label>
+    <label class="campo"><span>Preço (PO, opcional)</span><input name="preco" type="number" min="0" step="0.01"></label>
+    <label class="campo"><span>Peso</span><input name="peso" type="number" min="0" step="0.1"></label>
+    <label class="campo largo"><span>Observação</span><input name="observacao" placeholder="O que ele faz, estado, detalhes"></label>
+    </div>
+    <p class="muted">O item entra no catálogo desta ficha com fonte “Meus conteúdos” e você volta para o adicionar para colocá-lo na mochila.</p>`,
+    async dados => {
+      const nome = String(dados.nome || "").trim();
+      if (!nome) throw new Error("Dê um nome ao item.");
+      const meus = itensUsuario(f);
+      if (meus.some(i => i.nome.toLowerCase() === nome.toLowerCase()) ||
+          LOJA_ITENS.some(([n]) => n.toLowerCase() === nome.toLowerCase()))
+        throw new Error("Já existe um item com esse nome no catálogo.");
+      meus.push({ nome, preco: dados.preco === "" ? "" : parseFloat(dados.preco),
+        peso: dados.peso || "", observacao: String(dados.observacao || "").trim(),
+        fonte: "Meus conteúdos" });
+      f.dados.itens_usuario_json = JSON.stringify(meus);
+      registrarLog(f, "equipamento", `Item criado pelo usuário: ${nome} (fonte: Meus conteúdos).`);
+      agendarAutosave(); renderConteudo();
+      status(`Item “${nome}” criado.`);
+      setTimeout(() => modalAdicionarItem(f), 0);
+    }, "Criar item");
 }
 function adicionarItemLoja(f, nome, qtd, pago, valorPago, origem, fonte) {
   const itens = itensLista(f.dados);
@@ -3714,11 +3855,12 @@ function adicionarItemLoja(f, nome, qtd, pago, valorPago, origem, fonte) {
     data_aquisicao: new Date().toISOString().slice(0, 10) });
   f.dados.itens_json = JSON.stringify(itens);
 }
-function comprarItemLoja(f, pagar) {
+function comprarItemLoja(f, pagar, indice, qtdDireta) {
   const sel = $("loja-item"), qtdEl = $("loja-qtd");
-  if (!sel) return;
-  const [nome, preco, fonteItem] = LOJA_ITENS[parseInt(sel.value) || 0];
-  const qtd = Math.max(1, parseInt(qtdEl && qtdEl.value) || 1);
+  const idx = indice !== undefined ? indice : parseInt(sel && sel.value) || 0;
+  if (!LOJA_ITENS[idx]) return;
+  const [nome, preco, fonteItem] = LOJA_ITENS[idx];
+  const qtd = Math.max(1, parseInt(qtdDireta || (qtdEl && qtdEl.value)) || 1);
   const total = Math.round(preco * qtd * 100) / 100;
   if (pagar && saldoPO(f.dados) < total) {
     abrirModal("Sem saldo para comprar", `<p>“${esc(nome)}” × ${qtd} custa <b>${String(total).replace(".", ",")} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
@@ -3727,6 +3869,7 @@ function comprarItemLoja(f, pagar) {
         adicionarItemLoja(f, nome, qtd, "nao", "", "Lojinha (registrado sem pagar, sem saldo)", fonteItem);
         registrarLog(f, "compra", `Item registrado sem pagar por falta de saldo: ${nome} × ${qtd} (${total} PO).`);
         agendarAutosave(); renderConteudo(); status(`“${nome}” registrado sem pagar.`);
+        if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
       }, "Registrar sem pagar");
     return;
   }
@@ -3735,6 +3878,7 @@ function comprarItemLoja(f, pagar) {
   registrarLog(f, "compra", pagar ? `Compra na lojinha: ${nome} × ${qtd} por ${total} PO.` : `Item adicionado sem pagar: ${nome} × ${qtd}.`);
   agendarAutosave(); renderConteudo();
   status(pagar ? `“${nome}” comprado por ${String(total).replace(".", ",")} PO.` : `“${nome}” adicionado sem pagar.`);
+  if (retornoModalItens && !$("hub-modal").classList.contains("hidden")) modalAdicionarItem(f);
 }
 function comprarKit(f, indice) {
   const kit = KITS_INICIAIS[indice]; if (!kit) return;
@@ -3744,6 +3888,7 @@ function comprarKit(f, indice) {
     registrarLog(f, "compra", pago ? `Kit comprado: ${kit.nome} por ${kit.preco} PO (${kit.itens.length} itens).`
       : `Kit registrado sem pagar: ${kit.nome} (${kit.itens.length} itens).`);
     agendarAutosave(); renderConteudo(); status(`“${kit.nome}” entrou na mochila.`);
+    if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
   };
   if (saldoPO(f.dados) < kit.preco) {
     abrirModal("Sem saldo para o kit", `<p>“${esc(kit.nome)}” custa <b>${kit.preco} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
@@ -3918,8 +4063,6 @@ function avisosPreRequisitoTalento(f, t) {
 }
 function talentosHtml(f) {
   const escolhidos = talentosFicha(f);
-  const catalogo = catalogoTalentos(f).filter(t => fontePermitida(f, t.fonte));
-  const categorias = [...new Set(catalogo.map(t => t.categoria))];
   const ef = efeitosTalentos(f);
   const linhaEscolhido = (t, i) => {
     const avisos = avisosPreRequisitoTalento(f, t);
@@ -3932,44 +4075,22 @@ function talentosHtml(f) {
       </div><span class="hub-acoes"><button type="button" class="btn btn-mini" data-origem-talento="${i}">Origem</button>
       <button type="button" class="btn btn-mini perigo" data-remover-talento="${i}" aria-label="Remover talento ${esc(t.nome)}">✕</button></span></div>`;
   };
-  const linhaCatalogo = t => {
-    const jaTem = escolhidos.some(x => x.nome === t.nome && (x.fonte || "") === (t.fonte || ""));
-    const avisos = avisosPreRequisitoTalento(f, t);
-    return `<div class="talento-item" data-talento-nome="${esc(t.nome.toLowerCase())}" data-talento-categoria="${esc(t.categoria || "")}">
-      <div><b>${esc(t.nome)}</b><span class="selo-fonte">${esc(t.fonte || FONTE_LIVRO_JOGADOR)}</span>
-      <small>${esc(t.categoria || "Geral")}${t.preRequisito ? " · Pré-requisito: " + esc(t.preRequisito) : " · Sem pré-requisito"}${t.repetivel ? " · pode repetir" : ""}</small>
-      ${t.resumo ? `<small>${esc(t.resumo)}</small>` : ""}
-      ${avisos.length ? `<small class="aviso-regra">⚠ ${esc(avisos.join("; "))}</small>` : ""}
-      </div>
-      <span class="hub-acoes">
-        <button type="button" class="btn btn-mini" data-adicionar-talento="${esc(t.nome)}|${esc(t.fonte || "")}"${jaTem && !t.repetivel ? " disabled" : ""}>${jaTem && !t.repetivel ? "Na ficha" : "+ Adicionar"}</button>
-        ${t.doUsuario ? `<button type="button" class="btn btn-mini perigo" data-excluir-talento-usuario="${esc(t.nome)}" aria-label="Excluir talento criado ${esc(t.nome)}">Excluir</button>` : ""}
-      </span></div>`;
-  };
   return `<div class="talentos-escolhidos">
       ${escolhidos.length ? escolhidos.map(linhaEscolhido).join("") :
-        '<p class="muted">Nenhum talento ainda. Escolha no catálogo abaixo (comece pelo talento de origem do antecedente).</p>'}
+        '<p class="muted">Nenhum talento ainda. Adicione pelo catálogo (comece pelo talento de origem do antecedente).</p>'}
     </div>
     ${ef.pericias || ef.especializacoes ? `<p class="muted">Talentos concedem <b>${ef.pericias}</b> perícia(s) proficiente(s) e <b>${ef.especializacoes}</b> especialização(ões) para marcar no bloco Perícias.</p>` : ""}
-    <div class="campos">
-      <label class="campo"><span>Buscar talento</span><input type="search" id="busca-talento" placeholder="Nome do talento…" aria-label="Buscar talento"></label>
-      <label class="campo"><span>Categoria</span><select id="filtro-categoria-talento">
-        <option value="">Todas</option>${categorias.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
-      </select></label>
-    </div>
-    <div class="catalogo-talentos" id="catalogo-talentos">${catalogo.map(linhaCatalogo).join("")}</div>
-    <div class="hub-acoes" style="margin-top:12px">
-      <button type="button" class="btn" data-novo-talento>+ Criar talento meu</button>
-    </div>
-    <p class="muted">Catálogo: ${catalogo.length} talentos das fontes permitidas (resumo próprio; descrição completa no livro). Efeitos aplicados pelo app: perícias/especialização para marcar, PV do Vigoroso, iniciativa do Alerta e as propriedades dos talentos que você criar.</p>
+    <div class="hub-acoes"><button type="button" class="btn" data-abrir-adicionar-talento>+ Adicionar talento</button></div>
     <div class="campos">${campoFicha(f.dados || {}, "talentos_anotacoes", "Anotações de talentos", "textarea")}</div>`;
 }
 function filtrarCatalogoTalentos() {
   const q = (($("busca-talento") || {}).value || "").toLowerCase();
   const cat = ($("filtro-categoria-talento") || {}).value || "";
+  const fonte = ($("filtro-fonte-talento") || {}).value || "";
   document.querySelectorAll(".talento-item").forEach(el => {
     el.style.display = el.dataset.talentoNome.includes(q) &&
-      (!cat || el.dataset.talentoCategoria === cat) ? "" : "none";
+      (!cat || el.dataset.talentoCategoria === cat) &&
+      (!fonte || el.dataset.talentoFonte === fonte) ? "" : "none";
   });
 }
 function adicionarTalento(f, chave, origem, silencioso) {
@@ -4010,7 +4131,7 @@ function adicionarTalento(f, chave, origem, silencioso) {
       : `Talento “${nome}” adicionado.`);
   }
 }
-function removerTalento(f, indice) {
+function removerTalento(f, indice, silencioso) {
   if (!f) return;
   const lista = talentosFicha(f);
   const fora = lista.splice(indice, 1)[0];
@@ -4026,9 +4147,9 @@ function removerTalento(f, indice) {
   salvarTalentos(f, lista);
   registrarLog(f, "talento", `Talento removido: ${fora.nome}.`);
   aplicarCombateAutomatico(f);
-  agendarAutosave(); renderConteudo(); status(`Talento “${fora.nome}” removido.`);
+  if (!silencioso) { agendarAutosave(); renderConteudo(); status(`Talento “${fora.nome}” removido.`); }
 }
-function modalNovoTalento(f) {
+function modalNovoTalento(f, aoVoltar) {
   if (!f) return;
   abrirModal("Criar talento meu", `<div class="campos">
     <label class="campo largo"><span>Nome do talento *</span><input name="nome" required placeholder="Ex.: Coração de Pedra"></label>
@@ -4078,6 +4199,7 @@ function modalNovoTalento(f) {
       registrarLog(f, "talento", `Talento criado pelo usuário: ${nome} (fonte: Meus conteúdos).`);
       agendarAutosave(); renderConteudo();
       status(`Talento “${nome}” criado. Adicione pelo catálogo para usar na ficha.`);
+      if (aoVoltar) setTimeout(aoVoltar, 0);
     }, "Criar talento");
 }
 function excluirTalentoUsuario(f, nome) {
@@ -4106,6 +4228,7 @@ function aplicarCombateAutomatico(f) {
   const classe = d.classe || f.classe || "";
   const nivel = Math.min(20, Math.max(1, parseInt(d.nivel) || f.nivel || 1));
   const prof = 2 + Math.floor((nivel - 1) / 4);
+  aplicarResistenciasAutomaticas(f);
   const ef = efeitosTalentos(f);
   const especie = especieCatalogo(d.raca || f.raca || "");
   const dex = modNum(d.atributo_destreza);
@@ -4171,30 +4294,87 @@ function aplicarCombateAutomatico(f) {
 
 
 
-// ---------- pilha 10 itens (01/01/2027): guia flutuante, mobile, pericias
-// em 3 niveis, CA pelas regras, antecedentes, magias por classe, origem
-// dos talentos ----------
-// Pericias: nivel 0 nenhuma, 1 proficiente (Prof.), 2 especializacao
-// (Esp., bonus dobrado), 3 maestria (Mest., bonus triplicado; nivel alem
-// da especializacao pedido pelo Thiago). Dados antigos (pericia_/ 
-// especializacao_ = "sim") migram sem perder nada; os campos antigos
-// continuam sincronizados para o resto do app.
-function nivelPericia(d, p) {
-  const n = parseInt((d || {})["nivel_pericia_" + p]);
-  if (n >= 0 && n <= 3) return n;
-  if ((d || {})["especializacao_" + p] === "sim") return 2;
-  if ((d || {})["pericia_" + p] === "sim") return 1;
-  return 0;
+// ---------- pilha 11: pericias Prof./Esp./1/2 Prof. (checkboxes
+// somaveis independentes) e resistencias automaticas da classe ----------
+// Regras 2024 (catalogo local App.tsx/rules.ts): proficiencia soma o
+// bonus; Especializacao dobra numa pericia proficiente (Ladino 1 e 6,
+// Bardo 2 e 9, Patrulheiro 2 e 9, Erudito do Mago 2, talento
+// Especialista em Pericia); metade do bonus e o Faz-Tudo/Versatilidade
+// do Bardo nivel 2, so em teste sem proficiencia. Nao existe maestria
+// triplicada: dado antigo nivel 3 / maestria_ migra para Prof.+Esp.+1/2
+// marcado, e o 1/2 so conta sem proficiencia.
+function flagsPericia(d, p) {
+  d = d || {};
+  const nivelAntigo = parseInt(d["nivel_pericia_" + p]);
+  return {
+    prof: d["pericia_" + p] === "sim" || nivelAntigo >= 1,
+    esp: d["especializacao_" + p] === "sim" || nivelAntigo >= 2,
+    meio: d["meio_bonus_" + p] === "sim" || d["maestria_" + p] === "sim" || nivelAntigo >= 3,
+  };
+}
+function nivelPericia(d, p) { const f = flagsPericia(d, p); return f.esp ? 2 : f.prof ? 1 : 0; }
+function definirFlagPericia(d, p, tipo, ligado) {
+  const f = flagsPericia(d, p);
+  f[tipo] = !!ligado;
+  d["pericia_" + p] = f.prof ? "sim" : "";
+  d["especializacao_" + p] = f.esp ? "sim" : "";
+  d["meio_bonus_" + p] = f.meio ? "sim" : "";
+  d["nivel_pericia_" + p] = f.esp ? 2 : f.prof ? 1 : 0;
+  delete d["maestria_" + p];
+  return f;
 }
 function definirNivelPericia(d, p, nivel) {
-  const n = Math.min(3, Math.max(0, parseInt(nivel) || 0));
-  d["nivel_pericia_" + p] = n;
-  d["pericia_" + p] = n >= 1 ? "sim" : "";
-  d["especializacao_" + p] = n >= 2 ? "sim" : "";
-  d["maestria_" + p] = n >= 3 ? "sim" : "";
+  const n = Math.min(2, Math.max(0, parseInt(nivel) || 0));
+  definirFlagPericia(d, p, "prof", n >= 1);
+  definirFlagPericia(d, p, "esp", n >= 2);
   return n;
 }
-const bonusPericia = (d, p, prof) => prof * nivelPericia(d, p);
+const bonusPericia = (d, p, prof) => {
+  const f = flagsPericia(d, p);
+  return (f.prof ? prof : 0) + (f.esp ? prof : 0) +
+    (!f.prof && !f.esp && f.meio ? Math.floor(prof / 2) : 0);
+};
+function especializacoesEsperadas(f) {
+  let total = 0; const fontes = [];
+  classesFicha(f).forEach(c => {
+    const q = c.classe === "Ladino" ? (c.nivel >= 6 ? 4 : 2)
+      : c.classe === "Bardo" ? (c.nivel >= 9 ? 4 : c.nivel >= 2 ? 2 : 0)
+      : c.classe === "Patrulheiro" ? (c.nivel >= 9 ? 3 : c.nivel >= 2 ? 1 : 0)
+      : c.classe === "Mago" && c.nivel >= 2 ? 1 : 0;
+    if (q) { total += q; fontes.push(c.classe === "Mago"
+      ? "Erudito (Mago nível 2): 1 entre Arcanismo, História, Investigação, Medicina, Natureza ou Religião"
+      : `${c.classe} nível ${c.nivel}: ${q}`); }
+  });
+  talentosFicha(f).forEach(t => {
+    const q = Math.max(0, parseInt(t.especializacoes) || 0);
+    if (q) { total += q; fontes.push(`${t.nome}: +${q}`); }
+  });
+  return { total, fontes };
+}
+const versatilidadeBardo = f => classesFicha(f).some(c => c.classe === "Bardo" && c.nivel >= 2);
+// 7. resistencias proficientes da classe (rules.ts local), ajuste manual
+const RESISTENCIAS_CLASSE = { "Bárbaro": ["forca", "constituicao"],
+  "Bardo": ["destreza", "carisma"], "Bruxo": ["sabedoria", "carisma"],
+  "Clérigo": ["sabedoria", "carisma"], "Druida": ["inteligencia", "sabedoria"],
+  "Feiticeiro": ["constituicao", "carisma"], "Guerreiro": ["forca", "constituicao"],
+  "Ladino": ["destreza", "inteligencia"], "Mago": ["inteligencia", "sabedoria"],
+  "Monge": ["forca", "destreza"], "Paladino": ["sabedoria", "carisma"],
+  "Patrulheiro": ["forca", "destreza"] };
+function aplicarResistenciasAutomaticas(f) {
+  if (!f) return;
+  const d = f.dados = f.dados || {};
+  const classe = d.classe || f.classe || "";
+  const daClasse = RESISTENCIAS_CLASSE[classe];
+  if (!daClasse || d.resistencias_auto_classe === classe) return;
+  const manuais = jsonSeguro(d.resistencias_manuais_json, {});
+  const anterior = RESISTENCIAS_CLASSE[d.resistencias_auto_classe] || [];
+  // troca de classe: desmarca as da classe anterior que nao foram ajuste
+  // manual nem sao da nova; marca as da nova. Primeira vez (sem registro)
+  // so marca, sem apagar o que ja estava na ficha.
+  anterior.forEach(k => { if (!daClasse.includes(k) && !manuais[k]) d["salvaguarda_" + k] = ""; });
+  daClasse.forEach(k => { if (!manuais[k]) d["salvaguarda_" + k] = "sim"; });
+  d.resistencias_auto_classe = classe;
+}
 
 // Armaduras do Livro do Jogador: base e teto de Destreza (null = soma
 // toda a Des; 0 = nao soma Des). Reaproveita a tabela do rules.ts local.
@@ -4355,8 +4535,30 @@ const ANTECEDENTES_CATALOGO = [
   ["Sábio", ["constituicao","inteligencia","sabedoria"], ["Arcanismo","História"], "Suprimentos de caligrafia", "Iniciado em Magia", "Cajado, suprimentos de caligrafia, livro, pergaminhos, manto, 8 PO"],
   ["Soldado", ["forca","destreza","constituicao"], ["Atletismo","Intimidação"], "Um conjunto de jogos", "Atacante Selvagem", "Lança, arco curto e flechas, conjunto de jogos, kit de curandeiro, roupas de viajante, 14 PO"],
   ["Andarilho", ["destreza","sabedoria","carisma"], ["Intuição","Furtividade"], "Ferramentas de ladrão", "Sortudo", "Adagas, ferramentas de ladrão, conjunto de jogos, saco de dormir, bolsa, roupas de viajante, 16 PO"],
-].map(([nome, atributos, pericias, ferramenta, talento, equipamento]) =>
-  ({ nome, atributos, pericias, ferramenta, talento, equipamento, fonte: FONTE_LIVRO_JOGADOR }));
+].map(([nome, atributos, pericias, ferramenta, talento, equipamento]) => {
+  // escolhas reais que o antecedente concede (ferramenta, talento,
+  // itens do pacote): o modal deixa selecionar e aplica o escolhido
+  const FERRAMENTAS_ARTESAO = ["Ferramentas de alquimista","Suprimentos de cervejeiro","Suprimentos de caligrafia","Ferramentas de carpinteiro","Ferramentas de cartógrafo","Ferramentas de sapateiro","Utensílios de cozinheiro","Ferramentas de soprador de vidro","Ferramentas de joalheiro","Ferramentas de coureiro","Ferramentas de pedreiro","Suprimentos de pintor","Ferramentas de oleiro","Ferramentas de ferreiro","Ferramentas de funileiro","Ferramentas de tecelão","Ferramentas de entalhador"];
+  const INSTRUMENTOS = ["Alaúde","Flauta","Gaita de foles","Lira","Tambor","Trombeta","Viola","Charamela","Dulcimer","Flauta de Pan"];
+  const JOGOS = ["Conjunto de dados","Baralho","Xadrez do dragão","Três dragões (cartas)"];
+  const ferramentaOpcoes = /ferramenta de artesão/i.test(ferramenta) ? FERRAMENTAS_ARTESAO
+    : /instrumento musical/i.test(ferramenta) ? INSTRUMENTOS
+    : /conjunto de jogos/i.test(ferramenta) ? JOGOS : [];
+  const talentoOpcoes = talento === "Iniciado em Magia"
+    ? ["Iniciado em Magia (Clérigo)", "Iniciado em Magia (Druida)", "Iniciado em Magia (Mago)"]
+    : talento === "Artesão" ? FERRAMENTAS_ARTESAO
+    : talento === "Músico" ? INSTRUMENTOS
+    : talento === "Habilidoso" ? [...PERICIAS, ...FERRAMENTAS_ARTESAO, ...INSTRUMENTOS, ...JOGOS]
+    : [];
+  const talentoEscolhas = talento === "Artesão" || talento === "Músico" || talento === "Habilidoso" ? 3 : 1;
+  const partesEquip = equipamento.split(",").map(x => x.trim()).filter(Boolean);
+  const poParte = partesEquip.find(x => /^\d+ PO$/i.test(x));
+  const equipamentoItens = partesEquip.filter(x => x !== poParte);
+  const equipamentoPO = poParte ? parseInt(poParte) : 0;
+  return { nome, atributos, pericias, ferramenta, ferramentaOpcoes, talento,
+    talentoOpcoes, talentoEscolhas, equipamento, equipamentoItens, equipamentoPO,
+    fonte: FONTE_LIVRO_JOGADOR };
+});
 const antecedenteCatalogo = nome =>
   ANTECEDENTES_CATALOGO.find(a => a.nome === nome) || null;
 
@@ -4386,11 +4588,36 @@ function modalAntecedente(f) {
       <label class="campo"><span>+1 em</span><select name="aumento_um" id="ant-um">
         ${a.atributos.map((k, i) => `<option value="${k}"${i === 1 ? " selected" : ""}>${(ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]}</option>`).join("")}</select></label>
       <label class="campo"><span>Equipamento inicial</span><select name="equipamento_modo">
-        <option value="pacote">Pacote do antecedente</option>
+        <option value="pacote">Pacote do antecedente (itens abaixo)</option>
         <option value="ouro">50 PO no lugar do pacote</option>
         <option value="nenhum">Não adicionar equipamento</option></select></label>
+      ${a.ferramentaOpcoes.length ? `<label class="campo"><span>Ferramenta do antecedente (escolha)</span>
+        <select name="ferramenta_escolha">${a.ferramentaOpcoes.map(o => `<option>${esc(o)}</option>`).join("")}</select></label>` : ""}
+      ${a.talento === "Iniciado em Magia" ? `<label class="campo"><span>Talento de origem (lista)</span>
+        <select name="talento_escolha_1">${a.talentoOpcoes.map(o =>
+          `<option${(a.nome === "Acólito" && o.includes("Clérigo")) || (a.nome === "Guia" && o.includes("Druida")) || (a.nome === "Sábio" && o.includes("Mago")) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>` : ""}
+      ${a.talentoEscolhas === 3 ? [1,2,3].map(i => `<label class="campo"><span>${esc(a.talento)}: escolha ${i} de 3</span>
+        <select name="talento_escolha_${i}"><option value="">— não escolher agora —</option>
+        ${a.talentoOpcoes.map(o => `<option>${esc(o)}</option>`).join("")}</select></label>`).join("") : ""}
     </div>
-    <p class="muted">Ao confirmar: perícias marcadas como proficientes, ferramenta nas proficiências, talento de origem adicionado com origem registrada e aumentos somados aos atributos (teto 20). Se trocar de antecedente depois, confira os aumentos antigos no log.</p>`;
+    <h4>Perícias do antecedente</h4>
+    <div class="antecedente-escolhas">
+      ${a.pericias.map((pericia, i) => `<label class="antecedente-escolha">
+        <input type="checkbox" name="pericia_${i}" checked>
+        <span><b>${esc(pericia)}</b> proficiente${flagsPericia(d, pericia).prof ? " (já proficiente: pode trocar abaixo)" : ""}</span>
+        <select name="pericia_sub_${i}" aria-label="Trocar ${esc(pericia)} por outra perícia">
+          <option value="">Manter ${esc(pericia)}</option>
+          ${PERICIAS.filter(x => x !== pericia).map(x => `<option value="${esc(x)}">Trocar por ${esc(x)}</option>`).join("")}
+        </select></label>`).join("")}
+    </div>
+    <h4>Itens do pacote</h4>
+    <div class="antecedente-escolhas">
+      ${a.equipamentoItens.map((item, i) => `<label class="antecedente-escolha">
+        <input type="checkbox" name="equip_item_${i}" checked><span>${esc(item)}</span></label>`).join("")}
+      ${a.equipamentoPO ? `<label class="antecedente-escolha">
+        <input type="checkbox" name="equip_po" checked><span>${a.equipamentoPO} PO do pacote</span></label>` : ""}
+    </div>
+    <p class="muted">Ao confirmar: só o escolhido entra — perícias marcadas, ferramenta escolhida, talento de origem com origem registrada, itens marcados um a um na mochila e aumentos somados (teto 20). Reaplicar ou trocar de antecedente desfaz as concessões anteriores registradas.</p>`;
   abrirModal("Antecedente", `<div class="campos">
       <label class="campo largo"><span>Antecedente (${permitidos.length} das fontes permitidas)</span>
       <select name="antecedente_nome" id="ant-nome">${opcoes}</select></label></div>
@@ -4408,6 +4635,26 @@ function modalAntecedente(f) {
 }
 function aplicarAntecedente(f, a, dados) {
   const d = f.dados;
+  // desfaz concessoes do antecedente anterior registradas na ficha
+  const aumentosAntigos = jsonSeguro(d.antecedente_aumentos_json, {});
+  Object.entries(aumentosAntigos).forEach(([k, v]) => {
+    const atual = parseInt(d["atributo_" + k]);
+    if (atual > 0) d["atributo_" + k] = Math.max(1, atual - (parseInt(v) || 0));
+  });
+  jsonSeguro(d.antecedente_pericias_json, []).forEach(pericia => {
+    if (!flagsPericia(d, pericia).esp) definirFlagPericia(d, pericia, "prof", false);
+  });
+  const ferramentaAntiga = d.antecedente_ferramenta || "";
+  if (ferramentaAntiga && d.proficiencias)
+    d.proficiencias = String(d.proficiencias).split("\n")
+      .filter(l => !l.includes(ferramentaAntiga)).join("\n");
+  const talentosAntes = talentosFicha(f);
+  const idxTalentoAntigo = talentosAntes.findIndex(t => t.origem && t.origem.tipo === "antecedente");
+  if (idxTalentoAntigo >= 0) removerTalento(f, idxTalentoAntigo, true);
+  const poAntigo = parseInt(d.antecedente_po_aplicado) || 0;
+  if (poAntigo) d.moeda_po = Math.max(0, (parseInt(d.moeda_po) || 0) - poAntigo);
+  d.itens_json = JSON.stringify(itensLista(d).filter(i => !i.origemAntecedente));
+
   d.antecedente = a.nome;
   d.antecedente_fonte = a.fonte;
   const aumentos = {};
@@ -4428,31 +4675,73 @@ function aplicarAntecedente(f, a, dados) {
     } else aplicados.push(`+${v} ${(ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]} (atributo ainda vazio: some ao preencher)`);
   });
   d.antecedente_aumentos_json = JSON.stringify(aumentos);
-  a.pericias.forEach(p => { if (nivelPericia(d, p) < 1) definirNivelPericia(d, p, 1); });
+  // pericias escolhidas (com troca opcional)
+  const periciasAplicadas = [];
+  a.pericias.forEach((pericia, i) => {
+    if (dados["pericia_" + i] === undefined) return; // desmarcada no modal
+    const escolhida = PERICIAS.includes(dados["pericia_sub_" + i]) ? dados["pericia_sub_" + i] : pericia;
+    definirFlagPericia(d, escolhida, "prof", true);
+    periciasAplicadas.push(escolhida);
+  });
+  d.antecedente_pericias_json = JSON.stringify(periciasAplicadas);
+  // ferramenta escolhida
+  const ferramenta = a.ferramentaOpcoes.includes(dados.ferramenta_escolha)
+    ? dados.ferramenta_escolha : a.ferramenta;
+  d.antecedente_ferramenta = ferramenta;
   const profs = String(d.proficiencias || "").trim();
-  if (!profs.toLowerCase().includes(a.ferramenta.toLowerCase().slice(0, 12)))
-    d.proficiencias = (profs ? profs + "\n" : "") + a.ferramenta + ` (antecedente ${a.nome})`;
-  // talento de origem com origem registrada
-  const jaTem = talentosFicha(f).some(t => t.nome === a.talento &&
-    t.origem && t.origem.tipo === "antecedente");
-  if (!jaTem) {
-    const talento = catalogoTalentos(f).find(t => t.nome === a.talento);
-    if (talento) adicionarTalento(f, `${talento.nome}|${talento.fonte || ""}`,
-      { tipo: "antecedente", quando: "criação", porque: `Talento de origem do antecedente ${a.nome}` }, true);
-  }
+  if (!profs.toLowerCase().includes(ferramenta.toLowerCase()))
+    d.proficiencias = (profs ? profs + "\n" : "") + ferramenta + ` (antecedente ${a.nome})`;
+  // talento de origem com a escolha dele
+  const escolhasTalento = [1, 2, 3].map(i => String(dados["talento_escolha_" + i] || "").trim()).filter(Boolean);
+  const talentoBase = a.talento;
+  const talento = catalogoTalentos(f).find(t => t.nome === talentoBase);
+  if (talento) adicionarTalento(f, `${talento.nome}|${talento.fonte || ""}`,
+    { tipo: "antecedente", quando: "criação",
+      porque: `Talento de origem do antecedente ${a.nome}` +
+        (escolhasTalento.length ? `: ${escolhasTalento.join(", ")}` : "") }, true);
+  // escolhas do talento que viram proficiencia (Habilidoso: pericia ou
+  // ferramenta; Artesao/Musico: ferramentas/instrumentos)
+  const extrasAplicados = [];
+  escolhasTalento.forEach(escolha => {
+    if (a.talento === "Habilidoso" && PERICIAS.includes(escolha)) {
+      definirFlagPericia(d, escolha, "prof", true); extrasAplicados.push(escolha);
+    } else if (a.talento !== "Iniciado em Magia") {
+      const atual = String(d.proficiencias || "").trim();
+      if (!atual.toLowerCase().includes(escolha.toLowerCase()))
+        d.proficiencias = (atual ? atual + "\n" : "") + escolha + ` (talento ${a.talento})`;
+      extrasAplicados.push(escolha);
+    }
+  });
+  // equipamento: itens marcados um a um, ou 50 PO, ou nada
+  let poAplicado = 0; const itensAplicados = [];
   if (dados.equipamento_modo === "pacote") {
     const itens = itensLista(d);
-    itens.push({ nome: `Equipamento de antecedente (${a.nome})`, qtd: 1, peso: "",
-      observacao: a.equipamento, origem: `Antecedente ${a.nome}`, pago: "nao",
-      valor_pago: "", fonte: a.fonte, data_aquisicao: new Date().toISOString().slice(0, 10) });
+    a.equipamentoItens.forEach((nomeItem, i) => {
+      if (dados["equip_item_" + i] === undefined) return;
+      itens.push({ nome: nomeItem, qtd: 1, peso: "", observacao: "",
+        origem: `Antecedente ${a.nome}`, origemAntecedente: true, pago: "nao",
+        valor_pago: "", fonte: a.fonte, data_aquisicao: new Date().toISOString().slice(0, 10) });
+      itensAplicados.push(nomeItem);
+    });
+    if (a.equipamentoPO && dados.equip_po !== undefined) {
+      poAplicado = a.equipamentoPO;
+      d.moeda_po = (parseInt(d.moeda_po) || 0) + poAplicado;
+    }
     d.itens_json = JSON.stringify(itens);
   } else if (dados.equipamento_modo === "ouro") {
+    poAplicado = 50;
     d.moeda_po = (parseInt(d.moeda_po) || 0) + 50;
   }
+  d.antecedente_po_aplicado = poAplicado;
+  d.antecedente_escolhas_json = JSON.stringify({ ferramenta, escolhasTalento,
+    pericias: periciasAplicadas, itens: itensAplicados, po: poAplicado,
+    equipamentoModo: dados.equipamento_modo || "pacote" });
   registrarLog(f, "antecedente",
     `Antecedente aplicado: ${a.nome} (${a.fonte}). Aumentos: ${aplicados.join(", ")}. ` +
-    `Perícias: ${a.pericias.join(" e ")}. Ferramenta: ${a.ferramenta}. Talento de origem: ${a.talento}. ` +
-    `Equipamento: ${dados.equipamento_modo === "ouro" ? "50 PO" : dados.equipamento_modo === "pacote" ? "pacote do antecedente" : "não adicionado"}.`);
+    `Perícias: ${periciasAplicadas.join(" e ") || "nenhuma"}. Ferramenta: ${ferramenta}. ` +
+    `Talento de origem: ${a.talento}${escolhasTalento.length ? " (" + escolhasTalento.join(", ") + ")" : ""}. ` +
+    `Equipamento: ${dados.equipamento_modo === "ouro" ? "50 PO" : dados.equipamento_modo === "pacote"
+      ? (itensAplicados.join(", ") || "nenhum item") + (poAplicado ? ` + ${poAplicado} PO` : "") : "não adicionado"}.`);
   aplicarCombateAutomatico(f);
   agendarAutosave(); renderConteudo();
   status(`Antecedente ${a.nome} aplicado na ficha.`);
@@ -4481,7 +4770,238 @@ function modalOrigemTalento(f, indice) {
     }, "Salvar origem");
 }
 
-// Guia flutuante: posicao/tamanho/minimizado lembrados no navegador.
+
+// ---------- pilha 11: adicionar/criar em modal (talentos, magias,
+// itens), notas com data/hora e rolador em modal ----------
+const modalAberto = () => !$("hub-modal").classList.contains("hidden");
+function modalAdicionarTalento(f, busca) {
+  if (!f) return;
+  const escolhidos = talentosFicha(f);
+  const catalogo = catalogoTalentos(f).filter(t => fontePermitida(f, t.fonte));
+  const categorias = [...new Set(catalogo.map(t => t.categoria))];
+  const fontes = [...new Set(catalogo.map(t => t.fonte || FONTE_LIVRO_JOGADOR))];
+  const linha = t => {
+    const jaTem = escolhidos.some(x => x.nome === t.nome && (x.fonte || "") === (t.fonte || ""));
+    const avisos = avisosPreRequisitoTalento(f, t);
+    return `<div class="talento-item" data-talento-nome="${esc(t.nome.toLowerCase())}" data-talento-categoria="${esc(t.categoria || "")}" data-talento-fonte="${esc(t.fonte || "")}">
+      <div><b>${esc(t.nome)}</b><span class="selo-fonte">${esc(t.fonte || FONTE_LIVRO_JOGADOR)}</span>
+      <small>${esc(t.categoria || "Geral")}${t.preRequisito ? " · Pré-requisito: " + esc(t.preRequisito) : " · Sem pré-requisito"}${t.repetivel ? " · pode repetir" : ""}</small>
+      ${t.resumo ? `<small>${esc(t.resumo)}</small>` : ""}
+      ${avisos.length ? `<small class="aviso-regra">⚠ ${esc(avisos.join("; "))}</small>` : ""}</div>
+      <span class="hub-acoes">
+        <button type="button" class="btn btn-mini" data-adicionar-talento="${esc(t.nome)}|${esc(t.fonte || "")}"${jaTem && !t.repetivel ? " disabled" : ""}>${jaTem && !t.repetivel ? "Na ficha" : "+ Adicionar"}</button>
+        ${t.doUsuario ? `<button type="button" class="btn btn-mini perigo" data-excluir-talento-usuario="${esc(t.nome)}">Excluir</button>` : ""}
+      </span></div>`;
+  };
+  abrirModal("Adicionar talento", `<div class="campos">
+      <label class="campo"><span>Buscar talento</span><input type="search" id="busca-talento" value="${esc(busca || "")}" placeholder="Nome do talento…" aria-label="Buscar talento"></label>
+      <label class="campo"><span>Categoria</span><select id="filtro-categoria-talento"><option value="">Todas</option>
+        ${categorias.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select></label>
+      <label class="campo"><span>Fonte</span><select id="filtro-fonte-talento"><option value="">Todas</option>
+        ${fontes.map(fonte => `<option value="${esc(fonte)}">${esc(fonte)}</option>`).join("")}</select></label>
+    </div>
+    <div class="modal-catalogo" id="catalogo-talentos">${catalogo.map(linha).join("")}</div>
+    <div class="hub-acoes" style="margin-top:12px">
+      <button type="button" class="btn" data-novo-talento>+ Criar talento novo</button></div>
+    <p class="muted">Catálogo: ${catalogo.length} talentos das fontes permitidas (resumo próprio; descrição completa no livro).</p>`,
+    async () => {}, "Fechar");
+  ["busca-talento", "filtro-categoria-talento", "filtro-fonte-talento"].forEach(id => {
+    const el = $(id); if (el) el.oninput = filtrarCatalogoTalentos;
+  });
+  const b = $("busca-talento");
+  if (b) { b.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); }; filtrarCatalogoTalentos(); }
+}
+function magiasUsuario(f) {
+  const l = jsonSeguro(((f || {}).dados || {}).magias_usuario_json, []);
+  return Array.isArray(l) ? l : [];
+}
+function catalogoMagias(f) {
+  return [...CATALOGO_MAGIAS, ...magiasUsuario(f).map(m => ({ ...m, fonte: m.fonte || "Meus conteúdos", doUsuario: true }))];
+}
+const CAMPOS_MAGIA = [["truques", "Truque"], ["magias_preparadas", "Preparada"], ["magias_conhecidas", "Conhecida"]];
+function magiasDaFicha(f) {
+  const d = (f && f.dados) || {}, mapa = new Map();
+  CAMPOS_MAGIA.forEach(([campo, rotulo]) => {
+    String(d[campo] || "").split("\n").map(x => x.trim()).filter(Boolean).forEach(nome => {
+      if (!mapa.has(nome)) mapa.set(nome, { nome, onde: [] });
+      mapa.get(nome).onde.push(rotulo);
+    });
+  });
+  return [...mapa.values()];
+}
+function magiasHtml(f) {
+  const lista = magiasDaFicha(f), catalogo = catalogoMagias(f);
+  const linha = m => {
+    const def = catalogo.find(x => x.nome === m.nome);
+    return `<div class="magia-item"><div><b>${esc(m.nome)}</b>${def ? `<span class="selo-fonte">${esc(def.fonte)}</span>` : ""}
+      <small>${def ? (def.nivel === 0 ? "Truque" : def.nivel + "º nível") + " · " + esc(def.escola || "") + " · " : ""}${esc(m.onde.join(" · "))}</small>
+      ${def && def.resumo ? `<small>${esc(def.resumo)}</small>` : ""}</div>
+      <span class="hub-acoes"><button type="button" class="btn btn-mini perigo" data-remover-magia="${esc(m.nome)}" aria-label="Remover magia ${esc(m.nome)}">✕</button></span></div>`;
+  };
+  return `<div class="magias-escolhidas">
+      ${lista.length ? lista.map(linha).join("") : '<p class="muted">Nenhuma magia ainda. Adicione pelo catálogo.</p>'}
+    </div>
+    <div class="hub-acoes"><button type="button" class="btn" data-abrir-adicionar-magia>+ Adicionar magia</button></div>
+    <p class="muted">Catálogo resumido embutido (nome/nível/escola) mais as magias que você criar. O catálogo completo do espaço (489 magias) não veio para o HUB ainda.</p>`;
+}
+function adicionarMagia(f, nome, destino) {
+  const d = f.dados;
+  const def = catalogoMagias(f).find(m => m.nome === nome);
+  const campo = destino || (def && def.nivel === 0 ? "truques" : "magias_preparadas");
+  const atuais = String(d[campo] || "").split("\n").map(x => x.trim()).filter(Boolean);
+  if (!atuais.includes(nome)) atuais.push(nome);
+  d[campo] = atuais.join("\n");
+  registrarLog(f, "magia", `Magia adicionada: ${nome} (${campo === "truques" ? "truque" : campo === "magias_conhecidas" ? "conhecida" : "preparada"}${def ? ", fonte: " + def.fonte : ""}).`);
+  agendarAutosave(); renderConteudo();
+  status(`“${nome}” entrou nas magias.`);
+}
+function removerMagia(f, nome) {
+  const d = f.dados;
+  CAMPOS_MAGIA.forEach(([campo]) => {
+    d[campo] = String(d[campo] || "").split("\n").map(x => x.trim()).filter(x => x && x !== nome).join("\n");
+  });
+  registrarLog(f, "magia", `Magia removida: ${nome}.`);
+  agendarAutosave(); renderConteudo(); status(`Magia “${nome}” removida.`);
+}
+function modalAdicionarMagia(f, busca) {
+  if (!f) return;
+  const naFicha = new Set(magiasDaFicha(f).map(m => m.nome));
+  const catalogo = catalogoMagias(f).filter(m => fontePermitida(f, m.fonte));
+  const fontes = [...new Set(catalogo.map(m => m.fonte))];
+  const linha = m => `<div class="magia-item" data-magia-nome="${esc(m.nome.toLowerCase())}" data-magia-nivel="${m.nivel}" data-magia-fonte="${esc(m.fonte)}">
+    <div><b>${esc(m.nome)}</b><span class="selo-fonte">${esc(m.fonte)}</span>
+    <small>${m.nivel === 0 ? "Truque" : m.nivel + "º nível"} · ${esc(m.escola || "")}</small>
+    ${m.resumo ? `<small>${esc(m.resumo)}</small>` : ""}</div>
+    <span class="hub-acoes">
+      <button type="button" class="btn btn-mini" data-adicionar-magia="${esc(m.nome)}"${naFicha.has(m.nome) ? " disabled" : ""}>${naFicha.has(m.nome) ? "Na ficha" : "+ Adicionar"}</button>
+      ${m.doUsuario ? `<button type="button" class="btn btn-mini perigo" data-excluir-magia-usuario="${esc(m.nome)}">Excluir</button>` : ""}
+    </span></div>`;
+  abrirModal("Adicionar magia", `<div class="campos">
+      <label class="campo"><span>Buscar magia</span><input type="search" id="busca-magia" value="${esc(busca || "")}" placeholder="Nome da magia…" aria-label="Buscar magia"></label>
+      <label class="campo"><span>Nível</span><select id="filtro-nivel-magia"><option value="">Todos</option>
+        <option value="0">Truques</option>${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}">${n}º nível</option>`).join("")}</select></label>
+      <label class="campo"><span>Fonte</span><select id="filtro-fonte-magia"><option value="">Todas</option>
+        ${fontes.map(fonte => `<option value="${esc(fonte)}">${esc(fonte)}</option>`).join("")}</select></label>
+      <label class="campo"><span>Adicionar como</span><select id="destino-magia">
+        <option value="">Automático (truque/preparada)</option>
+        <option value="magias_preparadas">Preparada</option>
+        <option value="magias_conhecidas">Conhecida</option>
+        <option value="truques">Truque</option></select></label>
+    </div>
+    <div class="modal-catalogo" id="catalogo-magias">${catalogo.map(linha).join("")}</div>
+    <div class="hub-acoes" style="margin-top:12px">
+      <button type="button" class="btn" data-nova-magia>+ Criar magia nova</button></div>`,
+    async () => {}, "Fechar");
+  const filtrar = () => {
+    const q = (($("busca-magia") || {}).value || "").toLowerCase();
+    const nivel = ($("filtro-nivel-magia") || {}).value || "";
+    const fonte = ($("filtro-fonte-magia") || {}).value || "";
+    document.querySelectorAll("#catalogo-magias .magia-item").forEach(el => {
+      el.style.display = el.dataset.magiaNome.includes(q) &&
+        (nivel === "" || el.dataset.magiaNivel === nivel) &&
+        (!fonte || el.dataset.magiaFonte === fonte) ? "" : "none";
+    });
+  };
+  ["busca-magia", "filtro-nivel-magia", "filtro-fonte-magia"].forEach(id => {
+    const el = $(id); if (el) el.oninput = filtrar;
+  });
+  const b = $("busca-magia");
+  if (b) { b.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); }; filtrar(); }
+}
+function modalNovaMagia(f) {
+  if (!f) return;
+  abrirModal("Criar magia nova", `<div class="campos">
+    <label class="campo largo"><span>Nome da magia *</span><input name="nome" required placeholder="Ex.: Muralha de Espinhos"></label>
+    <label class="campo"><span>Nível</span><select name="nivel"><option value="0">Truque</option>
+      ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}">${n}º nível</option>`).join("")}</select></label>
+    <label class="campo"><span>Escola</span><select name="escola">
+      ${["Abjuração","Adivinhação","Conjuração","Encantamento","Evocação","Ilusão","Necromancia","Transmutação"].map(e => `<option>${e}</option>`).join("")}</select></label>
+    <label class="campo largo"><span>Resumo</span><textarea name="resumo" rows="3" placeholder="O que ela faz, em palavras suas"></textarea></label>
+    </div>
+    <p class="muted">A magia entra no catálogo desta ficha com fonte “Meus conteúdos” e você volta para o adicionar.</p>`,
+    async dados => {
+      const nome = String(dados.nome || "").trim();
+      if (!nome) throw new Error("Dê um nome à magia.");
+      const minhas = magiasUsuario(f);
+      if (minhas.some(m => m.nome.toLowerCase() === nome.toLowerCase()) ||
+          CATALOGO_MAGIAS.some(m => m.nome.toLowerCase() === nome.toLowerCase()))
+        throw new Error("Já existe uma magia com esse nome no catálogo.");
+      minhas.push({ nome, nivel: parseInt(dados.nivel) || 0, escola: dados.escola || "",
+        resumo: String(dados.resumo || "").trim(), fonte: "Meus conteúdos" });
+      f.dados.magias_usuario_json = JSON.stringify(minhas);
+      registrarLog(f, "magia", `Magia criada pelo usuário: ${nome} (fonte: Meus conteúdos).`);
+      agendarAutosave(); renderConteudo();
+      status(`Magia “${nome}” criada.`);
+      setTimeout(() => modalAdicionarMagia(f, nome), 0);
+    }, "Criar magia");
+}
+function anotacoesLista(f) {
+  const d = (f && f.dados) || {};
+  const l = jsonSeguro(d.anotacoes_json, null);
+  if (Array.isArray(l)) return l;
+  const texto = String(d.anotacoes || "").trim();
+  return texto ? [{ id: "anotacao-antiga", titulo: "Anotação antiga", texto,
+    criadaEm: d.criada_em || new Date().toISOString(), migrada: true }] : [];
+}
+function salvarAnotacoes(f, lista) {
+  f.dados.anotacoes_json = JSON.stringify(lista);
+  f.dados.anotacoes = lista.map(a => (a.titulo ? a.titulo + ": " : "") + a.texto).join("\n\n");
+}
+function anotacoesHtml(f) {
+  const lista = anotacoesLista(f);
+  if (lista.length && !(f.dados || {}).anotacoes_json) salvarAnotacoes(f, lista); // migra o texto unico
+  return `<div class="anotacoes-lista">
+      ${lista.length ? lista.map(a => `<article class="anotacao-item">
+        <header><div><b>${esc(a.titulo || "Anotação")}</b>
+        <div class="anotacao-quando">Criada em ${esc(new Date(a.criadaEm).toLocaleString("pt-BR"))}${a.editadaEm ? " · editada em " + esc(new Date(a.editadaEm).toLocaleString("pt-BR")) : ""}</div></div>
+        <span class="hub-acoes">
+          <button type="button" class="btn btn-mini" data-editar-anotacao="${esc(a.id)}">Editar</button>
+          <button type="button" class="btn btn-mini perigo" data-excluir-anotacao="${esc(a.id)}" aria-label="Excluir anotação ${esc(a.titulo || "")}">✕</button>
+        </span></header>
+        <p>${esc(a.texto)}</p></article>`).join("")
+        : '<p class="muted">Nenhuma anotação ainda.</p>'}
+    </div>
+    <div class="hub-acoes"><button type="button" class="btn" data-nova-anotacao>+ Nova anotação</button></div>`;
+}
+function modalAnotacao(f, id) {
+  if (!f) return;
+  const lista = anotacoesLista(f);
+  const atual = id ? lista.find(a => a.id === id) : null;
+  abrirModal(atual ? "Editar anotação" : "Nova anotação", `<div class="campos">
+    <label class="campo largo"><span>Título</span><input name="titulo" value="${esc(atual ? atual.titulo || "" : "")}" placeholder="Ex.: O que o cultista disse"></label>
+    <label class="campo largo"><span>Anotação *</span><textarea name="texto" rows="6" required placeholder="Escreva a anotação…">${esc(atual ? atual.texto || "" : "")}</textarea></label>
+    </div>${atual ? `<p class="muted">Criada em ${esc(new Date(atual.criadaEm).toLocaleString("pt-BR"))}.</p>` : ""}`,
+    async dados => {
+      const texto = String(dados.texto || "").trim();
+      if (!texto) throw new Error("Escreva a anotação.");
+      if (atual) {
+        atual.titulo = String(dados.titulo || "").trim(); atual.texto = texto;
+        atual.editadaEm = new Date().toISOString();
+      } else {
+        lista.unshift({ id: uid("anotacao"), titulo: String(dados.titulo || "").trim(),
+          texto, criadaEm: new Date().toISOString() });
+      }
+      salvarAnotacoes(f, lista);
+      registrarLog(f, "nota", atual ? `Anotação editada: ${atual.titulo || "sem título"}.`
+        : `Nova anotação: ${String(dados.titulo || "").trim() || "sem título"}.`);
+      agendarAutosave(); renderConteudo();
+      status(atual ? "Anotação salva." : "Anotação criada.");
+    }, atual ? "Salvar anotação" : "Criar anotação");
+}
+function modalRolador(jogoId) {
+  abrirModal("🎲 Rolador de dados",
+    `${seletorModoRolagem()}${painelRolador(jogoId)}`,
+    async () => {}, "Fechar");
+  const formula = $("rolag-formula");
+  if (formula) formula.onkeydown = e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const btn = document.querySelector("[data-rolar-formula]");
+    if (btn) btn.click();
+  };
+}
+
+// Guia flutuante: posicao/tamanho lembrados; fechar minimiza para o botao flutuante.
 const GUIA_PREFS_CHAVE = "fichas-guia-flutuante";
 function guiaPrefs() {
   try { return JSON.parse(localStorage.getItem(GUIA_PREFS_CHAVE) || "{}"); }
@@ -4496,7 +5016,6 @@ function ligarGuiaFlutuante() {
   const prefs = guiaPrefs();
   const mobile = window.innerWidth <= 760;
   if (prefs.fechado) guia.classList.add("guia-fechado");
-  if (prefs.minimizado) guia.classList.add("guia-minimizado");
   if (!mobile) {
     if (prefs.largura) guia.style.width = Math.min(prefs.largura, window.innerWidth - 24) + "px";
     if (prefs.altura) guia.style.height = Math.min(prefs.altura, window.innerHeight - 24) + "px";
@@ -4558,8 +5077,8 @@ function ligarGuiaFlutuante() {
 function alternarGuiaFlutuante(acao) {
   const p = guiaPrefs();
   if (acao === "fechar") p.fechado = true;
-  if (acao === "abrir") { p.fechado = false; p.minimizado = false; }
-  if (acao === "minimizar") p.minimizado = !p.minimizado;
+  if (acao === "abrir") p.fechado = false;
+  delete p.minimizado;
   salvarGuiaPrefs(p);
   renderConteudo();
 }
