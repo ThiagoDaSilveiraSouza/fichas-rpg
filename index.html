@@ -891,6 +891,100 @@ body.sidebar-recolhida .hub-rodape button{min-height:44px}
 .pericia-espec{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--hub-sec);cursor:pointer}
 .fontes-permitidas{display:grid;gap:8px}
 @media(max-width:600px){.numero-passo .passo-btn{width:34px}.atributo-cartao .numero-passo{width:112px}}
+
+/* pilha 10 itens (01/01/2027): guia flutuante, lateral da ficha,
+   pericias 3 circulos, mobile */
+.guia-flutuante{position:fixed;right:18px;bottom:18px;z-index:90;width:min(430px,calc(100vw - 24px));
+ max-height:calc(100dvh - 36px);height:min(640px,calc(100dvh - 36px));margin:0;overflow:auto;
+ box-shadow:0 18px 50px rgba(0,0,0,.55);border:1px solid #6b532f}
+.guia-cabecalho{cursor:grab;touch-action:none;user-select:none;position:sticky;top:-18px;
+ background:#1f1913;padding:10px 0 8px;z-index:2}
+.guia-cabecalho:active{cursor:grabbing}
+.guia-cabecalho button{min-height:40px;min-width:40px}
+.guia-minimizado{height:auto!important;max-height:120px;overflow:hidden}
+.guia-minimizado .guia-progresso,.guia-minimizado .guia-proximo,
+.guia-minimizado .guia-trilha,.guia-minimizado>p{display:none}
+.guia-reabrir{position:fixed;right:18px;bottom:18px;z-index:90;min-height:48px;padding:10px 18px;
+ border-radius:999px;background:#1f1913;color:var(--hub-ouro);border:1px solid var(--hub-ouro);
+ font:inherit;font-weight:800;cursor:pointer;box-shadow:0 12px 34px rgba(0,0,0,.5)}
+.guia-alca{position:absolute;z-index:3}
+.guia-alca-altura{left:24px;right:24px;bottom:0;height:16px;cursor:ns-resize;touch-action:none}
+.guia-alca-altura::after{content:"";position:absolute;left:50%;bottom:5px;width:56px;height:4px;
+ transform:translateX(-50%);border-radius:99px;background:rgba(198,154,84,.55)}
+.guia-alca-largura{top:60px;bottom:24px;right:0;width:16px;cursor:ew-resize;touch-action:none}
+.guia-alca-canto{right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none}
+.guia-alca-canto::after{content:"";position:absolute;right:5px;bottom:5px;width:12px;height:12px;
+ border-right:3px solid rgba(198,154,84,.7);border-bottom:3px solid rgba(198,154,84,.7);border-radius:0 0 6px 0}
+.ficha-com-lateral{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:start}
+.ficha-lateral{position:sticky;top:12px;display:flex;flex-direction:column;gap:6px;
+ background:#1a1510;border:1px solid #4a3a26;border-radius:14px;padding:10px 8px}
+.ficha-lateral button{display:flex;align-items:center;gap:9px;min-height:48px;padding:9px 10px;
+ background:none;border:1px solid transparent;border-radius:10px;color:var(--hub-sec);
+ font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:left;box-shadow:none}
+.ficha-lateral button .ic{width:21px;height:21px;flex:none}
+.ficha-lateral button:hover{color:var(--hub-texto);background:#241d16;transform:none;filter:none;box-shadow:none}
+.ficha-lateral button.ativa{color:var(--hub-ouro);background:rgba(198,154,84,.14);border-color:#6b532f}
+.pericias-cabecalho,.pericia-linha{display:grid;grid-template-columns:34px 34px 34px minmax(0,1fr) auto;align-items:center;column-gap:2px}
+.pericias-cabecalho{padding:2px 12px 6px}
+.pericia-nivel-rotulo{font-size:10.5px;font-weight:800;letter-spacing:.04em;color:var(--hub-sec);text-align:center}
+.pericia-nivel-rotulo:last-child{text-align:right}
+.pericia-circulo{display:grid;place-items:center;min-height:40px;cursor:pointer}
+.pericia-circulo input{appearance:none;-webkit-appearance:none;width:19px;height:19px;border-radius:50%;
+ border:2px solid var(--hub-ouro);background:transparent;cursor:pointer;margin:0;padding:0;flex:none}
+.pericia-circulo input:checked{background:var(--hub-ouro);box-shadow:inset 0 0 0 3px #171310}
+.pericia-nome{min-width:0;overflow-wrap:anywhere;padding-left:6px}
+.antecedente-linha{display:flex;gap:8px;min-width:0}
+.antecedente-linha input{flex:1;min-width:0}
+.antecedente-linha button{min-height:44px;flex:none}
+.antecedente-detalhe{margin:8px 0;padding-left:18px}
+.antecedente-detalhe li{background:none;border:0;padding:2px 0}
+.talento-origem{color:var(--hub-azul)}
+.numero-passo input[readonly]{cursor:default;background:#14110d;color:var(--hub-texto)}
+/* mobile: folha inferior do guia, trilho inferior da ficha, sem overflow */
+@media(max-width:760px){
+ .guia-flutuante{left:8px;right:8px;bottom:8px;width:auto;height:min(52dvh,520px);max-height:85dvh}
+ .guia-cabecalho{cursor:default;touch-action:auto}
+ .guia-alca-largura,.guia-alca-canto{display:none}
+ .guia-alca-altura{height:26px;bottom:auto;top:0}
+ .guia-alca-altura::after{bottom:auto;top:8px}
+ .guia-reabrir{right:12px;bottom:12px}
+ .ficha-com-lateral{grid-template-columns:minmax(0,1fr);gap:10px;padding-bottom:76px}
+ .ficha-lateral{position:fixed;left:8px;right:8px;bottom:8px;top:auto;z-index:80;
+  flex-direction:row;overflow-x:auto;padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.55)}
+ .ficha-lateral button{flex:1 0 auto;flex-direction:column;gap:3px;min-height:56px;
+  padding:7px 8px;font-size:11px;text-align:center}
+ .ficha-lateral button .ic{width:20px;height:20px}
+}
+@media(max-width:599px){
+ #app{overflow-x:clip}
+ .ficha-hero{flex-wrap:wrap}
+ .hub-acoes{flex-wrap:wrap}
+ .hub-acoes .btn{min-height:44px}
+ .faixa-combate{flex-wrap:wrap;row-gap:8px}
+ .ficha-painel{padding:14px 12px;min-width:0}
+ .campos{grid-template-columns:minmax(0,1fr)}
+ .linha-ataque,.linha-item{grid-template-columns:minmax(0,1fr);gap:8px}
+ .linha-ataque input,.linha-item input,.linha-item select{min-width:0;width:100%}
+ .espaco-nivel{flex-wrap:wrap;row-gap:6px}
+ .talento-item,.talento-escolhido{flex-wrap:wrap}
+ .catalogo-talentos,.catalogo-magias{max-height:340px}
+ .pericias-cabecalho,.pericia-linha{grid-template-columns:32px 32px 32px minmax(0,1fr) auto;padding-left:8px;padding-right:8px}
+ .atributos-lista{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .atributo-cartao .numero-passo{width:min(118px,100%)}
+ .btn,.btn-primario,button{min-height:40px}
+ input,select,textarea{max-width:100%}
+}
+@media(max-width:400px){
+ .atributos-lista{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .ficha-lateral button{font-size:10.5px;padding:6px 5px}
+ .pericia-total{min-width:40px;padding:4px 4px}
+}
+
+/* setinhas nativas do type=number fora: so os botoes menos/mais do app
+   (era o glifo estranho dentro do input de atributo) */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -986,4 +1080,4 @@ body.sidebar-recolhida .hub-rodape button{min-height:44px}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-pilha6-v15"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-pilha10-v16"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

@@ -585,7 +585,7 @@ function secaoMacros(f) {
       ${botao("Iniciativa", `1d20${fmtMod(ini)}`)}
       ${botao("Ataque", `1d20${fmtMod(bonusAtaque)}`)}
       ${dano ? botao("Dano", dano[1].replace(/\s/g, "")) : ""}
-      ${pericias.map(p => botao(p, `1d20${fmtMod(modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) + prof)}`)).join("")}
+      ${pericias.map(p => botao(p, `1d20${fmtMod(modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) + bonusPericia(d, p, prof))}`)).join("")}
       ${macrosDaFicha(f).map((m, i) => `<span class="macro-custom">${botao(m.nome, m.formula)}
         <button type="button" class="btn btn-mini perigo" data-excluir-macro="${i}" aria-label="Excluir macro ${esc(m.nome)}">✕</button></span>`).join("")}
     </div>
@@ -613,6 +613,15 @@ function coletarFormFicha() {
   const form = $("form-ficha"); if (!form || !fichaAberta) return;
   new FormData(form).forEach((v, k) => fichaAberta.dados[k] = v);
   form.querySelectorAll('input[type="checkbox"][name]').forEach(c => fichaAberta.dados[c.name] = c.checked ? "sim" : "");
+  // circulos de pericia: nivel mais alto marcado manda (cumulativo)
+  const circulos = form.querySelectorAll("[data-nivel-pericia]");
+  if (circulos.length) {
+    const niveis = {};
+    circulos.forEach(c => { const [p, n] = c.dataset.nivelPericia.split(":");
+      if (c.checked) niveis[p] = Math.max(niveis[p] || 0, parseInt(n) || 0);
+      else if (niveis[p] === undefined) niveis[p] = 0; });
+    Object.entries(niveis).forEach(([p, n]) => definirNivelPericia(fichaAberta.dados, p, n));
+  }
   const ataques = ataquesLista(fichaAberta.dados);
   form.querySelectorAll("[data-ataque]").forEach(inp => { const [i,k] = inp.dataset.ataque.split(":"); if (ataques[i]) ataques[i][k] = inp.value; });
   if (form.querySelector("[data-ataque]") || abaFicha === "ficha") { fichaAberta.dados.ataques_json = JSON.stringify(ataques);
@@ -1117,6 +1126,15 @@ function modalNovaTabela(j) {
 
 // ---------- ficha (réplica da ficha do espaço Muse) ----------
 const ABAS = [["ficha","Ficha"],["magias","Magias"],["mochila","Mochila"],["notas","Notas"],["log","Log"],["config","Configurações"]];
+const iconeSvg = caminho => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${caminho}</svg>`;
+const ICONE_ABA = {
+  ficha: iconeSvg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>'),
+  magias: iconeSvg('<path d="m12 3 1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'),
+  mochila: iconeSvg('<path d="M6 8a6 6 0 0 1 12 0v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2M9 14h6v4H9z"/>'),
+  notas: iconeSvg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  log: iconeSvg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  config: iconeSvg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>'),
+};
 const COR_CLASSE = {"Bárbaro":"#b3543f","Bardo":"#c9862b","Bruxo":"#4f7a5e","Clérigo":"#c69a54","Druida":"#65b987","Feiticeiro":"#e07a5f","Guerreiro":"#8d6e63","Ladino":"#6a9dd8","Mago":"#4a6fa5","Monge":"#7fb5b5","Paladino":"#d4af37","Patrulheiro":"#5a9367"};
 const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]].map(([nome,nivel,escola]) => ({ nome, nivel, escola, fonte: FONTE_LIVRO_JOGADOR }));
 const mod = v => { const m = Math.floor(((parseInt(v) || 10) - 10) / 2); return (m >= 0 ? "+" : "") + m; };
@@ -1146,7 +1164,7 @@ function itensGuiaFicha(f) {
   const periciasEsperadas = (LIMITE_PERICIAS_CLASSE[classe] || 0) +
     talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.pericias) || 0), 0);
   const especializacoesEsperadas = talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.especializacoes) || 0), 0);
-  const especializacoesMarcadas = PERICIAS.filter(p => d["especializacao_" + p] === "sim").length;
+  const especializacoesMarcadas = PERICIAS.filter(p => nivelPericia(d, p) >= 2).length;
   const especie = especieCatalogo(d.raca || f.raca || "");
   const itens = [
     ["ficha","nome_personagem","Nome do personagem", !!String(d.nome_personagem || f.nome || "").trim(), "falta",
@@ -1178,8 +1196,6 @@ function itensGuiaFicha(f) {
     ["mochila","","Equipamento ou item na mochila",
       itensLista(d).some(i => String(i.nome || "").trim()) || !!d.equipamentos || !!d.armas, "confere",
       "Mochila vazia: anota o equipamento inicial ou compra na lojinha da aba Mochila."],
-    ["ficha","retrato","Retrato do personagem", !!d.retrato, "confere",
-      "Clique no quadro do retrato, no topo da ficha."],
   ];
   if (especializacoesEsperadas > 0) itens.splice(6, 0,
     ["ficha","","Especialização (bônus dobrado)", especializacoesMarcadas >= especializacoesEsperadas, "falta",
@@ -1211,10 +1227,17 @@ function guiaHtml(f) {
       <span class="passo-num">${i.ok ? "✓" : idx + 1}</span>
       <span>${esc(i.texto)}${i.detalhe ? `<span class="guia-detalhe">${esc(i.detalhe)}</span>` : ""}</span>
     </button></li>`;
-  return `<aside class="doca-pendencias" id="guia-criacao" aria-label="Guia de criação da ficha">
-    <div class="guia-topo"><h3>Guia de criação · ${pct}%</h3>
+  const prefsGuia = guiaPrefs();
+  if (prefsGuia.fechado) return `<button type="button" class="guia-reabrir" data-guia-flutuante="abrir" title="Abrir o guia de criação">🧭 Guia · ${pct}%</button>`;
+  return `<aside class="doca-pendencias guia-flutuante${prefsGuia.minimizado ? " guia-minimizado" : ""}" id="guia-criacao" aria-label="Guia de criação da ficha">
+    <div class="guia-topo guia-cabecalho" title="Arraste para mover o guia"><h3>⠿ Guia de criação · ${pct}%</h3>
       <span class="muted">${feitos.length} de ${itens.length} itens${pend.length ? ` · faltam ${pend.length}` : ""}</span>
-      <button type="button" class="btn btn-mini" data-guia-alternar>${recolhido ? "Mostrar passos" : "Recolher guia"}</button></div>
+      <button type="button" class="btn btn-mini" data-guia-alternar>${recolhido ? "Mostrar passos" : "Recolher guia"}</button>
+      <button type="button" class="btn btn-mini" data-guia-flutuante="minimizar" aria-label="${prefsGuia.minimizado ? "Expandir" : "Minimizar"} o guia">${prefsGuia.minimizado ? "▢" : "—"}</button>
+      <button type="button" class="btn btn-mini" data-guia-flutuante="fechar" aria-label="Fechar o guia">✕</button></div>
+    <div class="guia-alca guia-alca-altura" data-guia-redimensionar="altura" title="Arraste para ajustar a altura" aria-hidden="true"></div>
+    <div class="guia-alca guia-alca-largura" data-guia-redimensionar="largura" title="Arraste para ajustar a largura" aria-hidden="true"></div>
+    <div class="guia-alca guia-alca-canto" data-guia-redimensionar="largura altura" title="Arraste para ajustar o tamanho" aria-hidden="true"></div>
     <div class="guia-progresso" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
     ${!pend.length ? '<p class="muted">Ficha completa ✓ O guia volta se algo ficar pendente.</p>'
       : recolhido ? ""
@@ -1250,7 +1273,8 @@ function atualizarDestaquesFaltando() {
 }
 function atualizarGuia() {
   const el = $("guia-criacao");
-  if (el && fichaAberta) { const tmp = document.createElement("div"); tmp.innerHTML = guiaHtml(fichaAberta); el.replaceWith(tmp.firstElementChild); }
+  if (el && fichaAberta) { const tmp = document.createElement("div"); tmp.innerHTML = guiaHtml(fichaAberta); el.replaceWith(tmp.firstElementChild); ligarGuiaFlutuante(); }
+  else if (!el && fichaAberta && guiaPrefs().fechado) { /* botao reabrir ja na tela */ }
   atualizarDestaquesFaltando();
 }
 function painel(titulo, corpo, classe) { return `<section class="ficha-painel ${classe||""}"><h3>${titulo}</h3>${corpo}</section>`; }
@@ -1271,7 +1295,7 @@ function telaFicha(f) {
   const abaFichaHtml = `<div class="ficha-colunas">
     <div class="ficha-coluna ficha-coluna-atributos">
     ${painel("Atributos", `<div class="atributos-lista">
-      ${ATRIBUTOS.map(([k,rotulo])=>{const v=d["atributo_"+k]??"";const salva=d["salvaguarda_"+k]==="sim";
+      ${ATRIBUTOS.map(([k,rotulo])=>{const bruto=d["atributo_"+k];const v=(bruto===""||bruto===undefined||isNaN(parseInt(bruto)))?"":parseInt(bruto);const salva=d["salvaguarda_"+k]==="sim";
         return `<div class="atributo-cartao${v===""||!(parseInt(v)>0)?" campo-faltando":""}">
         <span class="atributo-nome">${rotulo}</span>
         <button type="button" class="atributo-mod" id="mod-${k}" data-macro-rolar="1d20${fmtMod(modNum(v))}"
@@ -1283,21 +1307,21 @@ function telaFicha(f) {
             data-macro-rolar="1d20${fmtMod(modNum(v)+(salva?prof:0))}" data-macro-rotulo="${esc(f.nome+" · Resistência "+rotulo)}"
             data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar resistência de ${rotulo}">${fmtMod(modNum(v)+(salva?prof:0))}</button></span></div>`;}).join("")}</div>
       <div class="ficha-resumo-linha"><span>Bônus de proficiência</span><b>${fmtMod(prof)}</b></div>
-      <div class="ficha-resumo-linha"><span>Percepção passiva</span><b id="percepcao-passiva">${esc(d.percepcao_passiva ?? (10+modNum(d.atributo_sabedoria)+(d["pericia_Perceção"]==="sim"?prof*(d["especializacao_Perceção"]==="sim"?2:1):0)))}</b></div>
+      <div class="ficha-resumo-linha"><span>Percepção passiva</span><b id="percepcao-passiva">${esc(d.percepcao_passiva ?? (10+modNum(d.atributo_sabedoria)+bonusPericia(d,"Percepção",prof)))}</b></div>
       ${metodoAtributosHtml(f)}`)}
     </div>
     <div class="ficha-coluna">
-    ${painel("Perícias", `<div class="pericias-lista${PERICIAS.some(p=>d["pericia_"+p]==="sim")?"":" campo-faltando"}">
-      ${PERICIAS.map(p=>{const proficiente=d["pericia_"+p]==="sim";const atr=PERICIA_ATRIBUTO[p];
-        const especializacao=d["especializacao_"+p]==="sim";
-        const total=modNum(d["atributo_"+atr])+(proficiente?prof*(especializacao?2:1):0);
+    ${painel("Perícias", `<div class="pericias-cabecalho" aria-hidden="true"><span></span><span class="pericia-nivel-rotulo" title="Proficiente">Prof.</span><span class="pericia-nivel-rotulo" title="Especialização: bônus dobrado">Esp.</span><span class="pericia-nivel-rotulo" title="Maestria: bônus triplicado">Mest.</span><span></span><span class="pericia-nivel-rotulo">Total</span></div>
+      <div class="pericias-lista${PERICIAS.some(p=>nivelPericia(d,p)>=1)?"":" campo-faltando"}">
+      ${PERICIAS.map(p=>{const nivel=nivelPericia(d,p);const atr=PERICIA_ATRIBUTO[p];
+        const total=modNum(d["atributo_"+atr])+bonusPericia(d,p,prof);
+        const circulo=(n,rotulo)=>`<label class="pericia-circulo" title="${rotulo} em ${p}"><input type="checkbox" data-nivel-pericia="${esc(p)}:${n}" aria-label="${rotulo} em ${p}"${nivel>=n?" checked":""}></label>`;
         return `<div class="pericia-linha">
-        <label class="pericia-check" title="Proficiente em ${p}"><input type="checkbox" name="pericia_${esc(p)}"${proficiente?" checked":""}></label>
-        <span>${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span>
-        <label class="pericia-espec" title="Especialização em ${p} (bônus de proficiência dobrado)"><input type="checkbox" name="especializacao_${esc(p)}"${especializacao?" checked":""}>Esp.</label>
+        ${circulo(1,"Proficiente")}${circulo(2,"Especialização")}${circulo(3,"Maestria")}
+        <span class="pericia-nome">${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span>
         <button type="button" class="pericia-total" data-pericia-total="${esc(p)}" data-macro-rolar="1d20${fmtMod(total)}"
           data-macro-rotulo="${esc(f.nome+" · "+p)}" data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar ${p}">${fmtMod(total)}</button></div>`;}).join("")}
-      </div><p class="muted">Bolinha cheia = proficiente; Esp. = especialização (bônus dobrado). Toque no número para rolar a perícia.</p>${avisoPericiasHtml(f)}`)}
+      </div><p class="muted">Círculos da ficha de papel: <b>Prof.</b> proficiente (+proficiência), <b>Esp.</b> especialização (dobrado), <b>Mest.</b> maestria (triplicado). Marcar um nível marca os anteriores. Toque no número para rolar.</p>${avisoPericiasHtml(f)}`)}
     ${painel("Talentos", talentosHtml(f))}
     </div>
     <div class="ficha-coluna">
@@ -1305,7 +1329,10 @@ function telaFicha(f) {
       ${campoFicha(d,"nome_personagem","Nome")}<label class="campo${classeFalta("raca")}"><span>Espécie${seloFalta("raca")}</span><select name="raca">${opcoesEspecies(d.raca || f.raca || "", f)}</select></label>
       <label class="campo${classeFalta("classe")}"><span>Classe${seloFalta("classe")}</span><select name="classe">${opcoesClasses(classe, f)}</select></label>
       ${campoFicha(d,"subclasse","Subclasse")}${campoFicha(d,"nivel","Nível","number",'min="1" max="20"')}
-      ${campoFicha(d,"antecedente","Antecedente")}${campoFicha(d,"alinhamento","Alinhamento")}
+      <label class="campo${classeFalta("antecedente")}"><span>Antecedente${seloFalta("antecedente")}</span>
+        <span class="antecedente-linha"><input name="antecedente" value="${esc(d.antecedente || "")}" placeholder="Escolha no catálogo">
+        <button type="button" class="btn btn-mini" data-escolher-antecedente>Catálogo</button></span>
+        ${d.antecedente_fonte ? `<small class="muted">Fonte: ${esc(d.antecedente_fonte)}</small>` : ""}</label>${campoFicha(d,"alinhamento","Alinhamento")}
       ${campoFicha(d,"experiencia","Pontos de experiência","number")}${campoFicha(d,"retrato","Retrato (URL da imagem)")}
       <label class="campo check-campo"><span>Inspiração</span><input type="checkbox" name="inspiracao"${d.inspiracao==="sim"?" checked":""}></label></div>`)}
     ${painel("Combate", `<div class="campos">
@@ -1318,7 +1345,7 @@ function telaFicha(f) {
       <label class="campo"><span>Testes contra a morte — falhas</span><input name="morte_falhas" type="number" min="0" max="3" value="${esc(d.morte_falhas??0)}"></label>
       ${campoFicha(d,"condicoes","Condições atuais","textarea")}
       ${campoFicha(d,"resistencias","Resistências e imunidades","textarea")}</div>
-      <p class="muted">CA, iniciativa, deslocamento, proficiência, percepção passiva, dado de vida e magia preenchem sozinhos quando vazios e acompanham o pré-requisito. Se você digitar um valor, ele manda; apagar o campo volta ao automático.</p>`)}
+      <p class="muted" id="ca-conta">${d.ca_conta ? "Conta da CA: <b>" + esc(d.ca_conta) + "</b>. " : ""}CA, iniciativa, deslocamento, proficiência, percepção passiva, dado de vida e magia preenchem sozinhos e acompanham o pré-requisito. Valor ajustado pelos botões vira manual e manda; apagar volta ao automático.</p>`)}
     ${painel("Ataques", `<div class="lista-estruturada" id="lista-ataques">
       ${ataques.map((a,i)=>`<div class="linha-ataque">
         <input data-ataque="${i}:nome" value="${esc(a.nome||"")}" placeholder="Nome" aria-label="Nome do ataque">
@@ -1336,6 +1363,8 @@ function telaFicha(f) {
       ${campoFicha(d,"proficiencias","Outras proficiências (armas, ferramentas, idiomas)","textarea")}</div>`)}
     </div>
   </div>`;
+  const autoMagia = espacosAutomaticos(f);
+  const pactoAtual = jsonSeguro(d.espacos_pacto_json, {});
   const abaMagias = `<div class="ficha-grade">
     ${painel("Conjuração", `<div class="campos">
       <label class="campo"><span>Atributo de conjuração</span><select name="atributo_conjuracao">
@@ -1343,17 +1372,23 @@ function telaFicha(f) {
       ${campoFicha(d,"cd_magia","CD das magias","number")}${campoFicha(d,"bonus_ataque_magia","Bônus de ataque mágico","number")}
       </div><button type="button" class="btn btn-mini" data-macro-rolar="1d20${fmtMod(parseInt(d.bonus_ataque_magia)||(d.atributo_conjuracao?prof+modNum(d["atributo_"+d.atributo_conjuracao]):0))}"
         data-macro-rotulo="${esc(f.nome+" · Ataque mágico")}" data-jogo-rolagem="${esc(f.jogoId)}">🎲 Rolar ataque mágico</button>
-      <p class="muted">CD sugerida: <b>${d.atributo_conjuracao?8+prof+modNum(d["atributo_"+d.atributo_conjuracao]):"—"}</b> · Ataque sugerido: <b>${d.atributo_conjuracao?fmtMod(prof+modNum(d["atributo_"+d.atributo_conjuracao])):"—"}</b></p>`)}
+      <p class="muted">Atributo, CD e ataque preenchem sozinhos pela classe. CD sugerida: <b>${d.atributo_conjuracao?8+prof+modNum(d["atributo_"+d.atributo_conjuracao]):"—"}</b> · Ataque sugerido: <b>${d.atributo_conjuracao?fmtMod(prof+modNum(d["atributo_"+d.atributo_conjuracao])):"—"}</b></p>
+      ${autoMagia && autoMagia.porClasse.length > 1 ? `<div class="magias-por-classe">${autoMagia.porClasse.map(c =>
+        `<p class="muted"><b>${esc(c.classe)} ${c.nivel}</b> (${c.tipo === "pacto" ? "Magia de Pacto" : c.tipo === "meio" ? "meio conjurador" : "conjurador completo"}): atributo ${(ATRIBUTOS.find(([k]) => k === c.atributo) || [c.atributo, c.atributo])[1]}, CD ${c.cd ?? "—"}, ataque ${c.ataque === null ? "—" : fmtMod(c.ataque)}</p>`).join("")}</div>` : ""}`)}
     ${painel("Espaços de magia", `<div class="espacos">
       ${espacos.map((e,i)=>`<div class="espaco-nivel"><b>${i+1}º</b>
         <label>Total <input data-espaco="${i}:total" type="number" min="0" max="9" value="${esc(e.total)}"></label>
         <label>Usados <input data-espaco="${i}:usados" type="number" min="0" max="9" value="${esc(e.usados)}"></label>
         <span class="pips">${Array.from({length:parseInt(e.total)||0},(_,k)=>`<i class="${k<(parseInt(e.usados)||0)?"usado":""}"></i>`).join("")}</span></div>`).join("")}
-      </div><button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo (restaura espaços e PV)</button>`)}
+      </div>
+      ${autoMagia ? `<p class="muted">Automático: ${esc(autoMagia.conta)}. Ajustar o total pelos botões vira manual e o app não sobrescreve.</p>` : ""}
+      ${pactoAtual && pactoAtual.qtd ? `<p class="muted"><b>Magia de Pacto (Bruxo ${pactoAtual.nivel}):</b> ${pactoAtual.qtd} espaço(s) de ${pactoAtual.circulo}º círculo, recuperados em descanso curto — separados da tabela acima.</p>` : ""}
+      <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo (restaura espaços e PV)</button>`)}
     ${painel("Magias", `<div class="campos">
       ${campoFicha(d,"truques","Truques","textarea")}
       ${campoFicha(d,"magias_conhecidas","Magias conhecidas","textarea")}
-      ${campoFicha(d,"magias_preparadas","Magias preparadas","textarea")}</div>`)}
+      ${campoFicha(d,"magias_preparadas","Magias preparadas","textarea")}</div>
+      ${autoMagia && autoMagia.porClasse.length > 1 ? `<p class="muted">Multiclasse: anote a classe ao lado de cada magia (ex.: “Bola de Fogo (Mago)”) para saber de qual lista ela veio; os espaços seguem a tabela combinada e o pacto fica separado.</p>` : ""}`)}
     ${painel("Catálogo de magias", `<input type="search" id="busca-magia" placeholder="Buscar magia do catálogo…" aria-label="Buscar magia">
       <div class="catalogo-magias" id="catalogo-magias">${CATALOGO_MAGIAS.filter(m=>fontePermitida(f,m.fonte)).map(m=>
         `<div class="magia-item" data-magia-nome="${esc(m.nome.toLowerCase())}"><span><b>${m.nome}</b> <small>${m.nivel===0?"Truque":m.nivel+"º nível"} · ${m.escola}</small><span class="selo-fonte">${esc(m.fonte)}</span></span>
@@ -1423,16 +1458,33 @@ function telaFicha(f) {
     <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo</button>
   </div>
   ${secaoMacros(f)}
-  <nav class="abas" role="tablist">${ABAS.map(([id,rotulo])=>
-    `<button type="button" role="tab" data-aba="${id}" class="${abaFicha===id?"ativa":""}">${rotulo}</button>`).join("")}</nav>
+  <div class="ficha-com-lateral">
+  <nav class="ficha-lateral" role="tablist" aria-label="Seções da ficha">${ABAS.map(([id,rotulo])=>
+    `<button type="button" role="tab" data-aba="${id}" class="${abaFicha===id?"ativa":""}" aria-selected="${abaFicha===id}">${ICONE_ABA[id] || ""}<span>${rotulo}</span></button>`).join("")}</nav>
   <form id="form-ficha" class="painel-aba">${paineis[abaFicha]||paineis.ficha}</form>
+  </div>
   ${painelRolador(f.jogoId)}
   ${guiaHtml(f)}
   <p class="muted">Autosave ligado: alterações gravam sozinhas ${DEMO?"neste navegador (demo)":"na planilha da ficha, na sua conta Google"}.</p>`;
 }
 function melhorarInputsNumero(raiz) {
   (raiz || document).querySelectorAll('input[type="number"]').forEach(inp => {
-    if (inp.closest(".numero-passo") || inp.disabled || inp.readOnly) return;
+    if (inp.closest(".numero-passo") || inp.disabled) return;
+    // numero nao e digitavel: so botoes mais/menos (input readonly por
+    // baixo para pegar o dado; setas do teclado ajustam sem digitar).
+    // Corrige tambem a string estranha que aparecia no campo do atributo:
+    // valor nao numerico vira vazio em vez de texto dentro do input.
+    if (inp.value !== "" && isNaN(parseFloat(inp.value))) inp.value = "";
+    inp.readOnly = true;
+    inp.setAttribute("aria-readonly", "true");
+    inp.addEventListener("keydown", e => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const envolucro = inp.closest(".numero-passo");
+      const btn = envolucro && envolucro.querySelector(
+        `[data-passo-numero="${e.key === "ArrowUp" ? "1" : "-1"}"]`);
+      if (btn) btn.click();
+    });
     const envolucro = document.createElement("span");
     envolucro.className = "numero-passo";
     inp.parentNode.insertBefore(envolucro, inp);
@@ -1463,6 +1515,7 @@ function renderConteudo(manterFocoBusca) {
   const salvar = $("salvar-ficha"); if (salvar) salvar.onclick = salvarFichaAberta;
   ligarAutosave();
   melhorarInputsNumero(c);
+  ligarGuiaFlutuante();
   document.querySelectorAll("[data-atributo]").forEach(inp => inp.oninput = () => { $("mod-" + inp.dataset.atributo).textContent = mod(inp.value); });
   atualizarSelecao();
   sincronizarRota();
@@ -1925,14 +1978,13 @@ function atualizarDerivados() {
   });
   document.querySelectorAll("[data-pericia-total]").forEach(el => {
     const p = el.dataset.periciaTotal;
-    const total = modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) +
-      (d["pericia_" + p] === "sim" ? prof * (d["especializacao_" + p] === "sim" ? 2 : 1) : 0);
+    const total = modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) + bonusPericia(d, p, prof);
     el.textContent = fmtMod(total);
     el.dataset.macroRolar = "1d20" + fmtMod(total);
   });
   const pp = $("percepcao-passiva");
   if (pp) pp.textContent = d.percepcao_passiva ?? (10 + modNum(d.atributo_sabedoria) +
-    (d["pericia_Perceção"] === "sim" ? prof * (d["especializacao_Perceção"] === "sim" ? 2 : 1) : 0));
+    bonusPericia(d, "Percepção", prof));
   // campos automaticos acompanham o pre-requisito sem roubar o foco
   [...CAMPOS_AUTOMATICOS, "pv_maximo", "pv_atual"].forEach(campo => {
     const inp = document.querySelector(`#form-ficha [name="${campo}"]`);
@@ -2926,8 +2978,11 @@ document.addEventListener("click", async e => {
     if (!atuais.includes(nome)) atuais.push(nome);
     d.magias_preparadas = atuais.join("\n");
     status(`“${nome}” entrou nas magias preparadas.`); agendarAutosave(); return renderConteudo(); }
+  if (alvo("[data-escolher-antecedente]")) { coletarFormFicha(); return modalAntecedente(fichaAberta); }
+  if (el = alvo("[data-origem-talento]")) { coletarFormFicha(); return modalOrigemTalento(fichaAberta, parseInt(el.dataset.origemTalento)); }
   if (alvo("[data-editar-retrato]")) { coletarFormFicha(); return modalRetrato(fichaAberta); }
   if (alvo("[data-passar-nivel]")) { coletarFormFicha(); return modalPassarNivel(fichaAberta); }
+  if (el = alvo("[data-guia-flutuante]")) { coletarFormFicha(); alternarGuiaFlutuante(el.dataset.guiaFlutuante); return; }
   if (alvo("[data-guia-alternar]")) { coletarFormFicha();
     if (guiaRecolhido.has(fichaAberta.id)) guiaRecolhido.delete(fichaAberta.id); else guiaRecolhido.add(fichaAberta.id);
     return renderConteudo(); }
@@ -2963,6 +3018,16 @@ document.addEventListener("click", async e => {
     if (j) { jogoAberto = j; fichaAberta = null; renderConteudo(); window.scrollTo({ top: 0 }); } return; }
 });
 document.addEventListener("change", e => {
+  const circuloPericia = e.target.closest("[data-nivel-pericia]");
+  if (circuloPericia && fichaAberta) {
+    const [p, n] = circuloPericia.dataset.nivelPericia.split(":");
+    const nivel = circuloPericia.checked ? parseInt(n) : parseInt(n) - 1;
+    definirNivelPericia(fichaAberta.dados, p, nivel);
+    document.querySelectorAll(`[data-nivel-pericia^="${p}:"]`).forEach(c => {
+      c.checked = nivel >= parseInt(c.dataset.nivelPericia.split(":")[1]); });
+    aplicarCombateAutomatico(fichaAberta); atualizarDerivados(); atualizarGuia(); agendarAutosave();
+    return;
+  }
   const caixaJogo = e.target.closest("[data-selecionar-jogo]");
   if (caixaJogo) {
     if (caixaJogo.checked) jogosSelecionados.add(caixaJogo.dataset.selecionarJogo);
@@ -3403,9 +3468,12 @@ function modalPassarNivel(f) {
       d.bonus_proficiencia = profNova;
       d.dado_vida = `${novo}d${dado}`;
       if (espacosNovos) {
+        const registro = jsonSeguro(d.auto_valores_json, {});
+        delete registro.espacos_auto; d.auto_valores_json = JSON.stringify(registro);
         const atuais = espacosLista(d);
         d.espacos_json = JSON.stringify(Array.from({ length: 9 }, (_, i) => ({
-          total: espacosNovos[i] || 0, usados: Math.min(parseInt(atuais[i].usados) || 0, espacosNovos[i] || 0) })));
+          total: 0, usados: Math.min(parseInt(atuais[i].usados) || 0, 9) })));
+        aplicarEspacosAutomaticos(f);
       }
       const historico = jsonSeguro(d.historico_niveis, []);
       historico.push({ de: nivelAtual, para: novo, ganhoPv: ganho, modo: dados.modo_pv, em: new Date().toISOString() });
@@ -3529,6 +3597,8 @@ function pendenciasConfig(f) {
   const especieAtual = especieCatalogo(d.raca || f.raca || "");
   if (especieAtual) cobrarFonte(especieAtual.fonte, `A espécie ${especieAtual.nome}`, "config");
   talentosFicha(f).forEach(t => cobrarFonte(t.fonte, `O talento ${t.nome}`, "config"));
+  if (d.antecedente) { const ant = antecedenteCatalogo(d.antecedente);
+    cobrarFonte(d.antecedente_fonte || (ant && ant.fonte), `O antecedente ${d.antecedente}`, "config"); }
   itensLista(d).forEach(i => { if (i.nome) cobrarFonte(i.fonte, `O item ${i.nome}`, "mochila"); });
   String(d.magias_preparadas || "").split("\n").map(x => x.trim()).filter(Boolean).forEach(nome => {
     const magia = CATALOGO_MAGIAS.find(m => m.nome === nome);
@@ -3857,8 +3927,10 @@ function talentosHtml(f) {
       <b>${esc(t.nome)}</b><span class="selo-fonte">${esc(t.fonte || FONTE_LIVRO_JOGADOR)}</span>
       <small>${esc(t.categoria || "Geral")}${t.preRequisito ? " · Pré-requisito: " + esc(t.preRequisito) : ""}</small>
       ${t.resumo ? `<small>${esc(t.resumo)}</small>` : ""}
+      <small class="talento-origem">Origem: ${t.origem ? esc([t.origem.quando, t.origem.nivel ? "nível " + t.origem.nivel : "", t.origem.porque, t.origem.data].filter(Boolean).join(" · ")) : "não registrada"}</small>
       ${avisos.length ? `<small class="aviso-regra">⚠ Pré-requisito não atendido: ${esc(avisos.join("; "))}. Fica na ficha; confira com o mestre.</small>` : ""}
-      </div><button type="button" class="btn btn-mini perigo" data-remover-talento="${i}" aria-label="Remover talento ${esc(t.nome)}">✕</button></div>`;
+      </div><span class="hub-acoes"><button type="button" class="btn btn-mini" data-origem-talento="${i}">Origem</button>
+      <button type="button" class="btn btn-mini perigo" data-remover-talento="${i}" aria-label="Remover talento ${esc(t.nome)}">✕</button></span></div>`;
   };
   const linhaCatalogo = t => {
     const jaTem = escolhidos.some(x => x.nome === t.nome && (x.fonte || "") === (t.fonte || ""));
@@ -3900,7 +3972,7 @@ function filtrarCatalogoTalentos() {
       (!cat || el.dataset.talentoCategoria === cat) ? "" : "none";
   });
 }
-function adicionarTalento(f, chave) {
+function adicionarTalento(f, chave, origem, silencioso) {
   if (!f) return;
   aplicarCombateAutomatico(f);
   const [nome, fonte] = String(chave || "").split("|");
@@ -3908,7 +3980,10 @@ function adicionarTalento(f, chave) {
   if (!talento) return status("Talento não encontrado no catálogo das fontes permitidas.");
   const lista = talentosFicha(f);
   if (!talento.repetivel && lista.some(t => t.nome === nome)) return status(`“${nome}” já está na ficha.`);
-  const entrada = { ...talento, efeitoAplicado: {} };
+  const entrada = { ...talento, efeitoAplicado: {},
+    origem: origem || { tipo: "manual", quando: (parseInt(f.dados.nivel) || f.nivel || 1) <= 1 ? "criação" : "nível",
+      nivel: parseInt(f.dados.nivel) || f.nivel || 1,
+      porque: "Adicionado pelo catálogo de talentos", data: new Date().toISOString().slice(0, 10) } };
   const d = f.dados, nivel = parseInt(d.nivel) || f.nivel || 1;
   const efeito = talento.efeito || {};
   if (efeito.atributo && d["atributo_" + efeito.atributo] !== undefined && d["atributo_" + efeito.atributo] !== "") {
@@ -3927,11 +4002,13 @@ function adicionarTalento(f, chave) {
   lista.push(entrada);
   salvarTalentos(f, lista);
   const avisos = avisosPreRequisitoTalento(f, talento);
-  registrarLog(f, "talento", `Talento adicionado: ${nome} (${talento.fonte || FONTE_LIVRO_JOGADOR})${avisos.length ? " — ⚠ pré-requisito não atendido: " + avisos.join("; ") : ""}.`);
+  registrarLog(f, "talento", `Talento adicionado: ${nome} (${talento.fonte || FONTE_LIVRO_JOGADOR}) — origem: ${entrada.origem.quando}${entrada.origem.porque ? ", " + entrada.origem.porque : ""}${avisos.length ? " — ⚠ pré-requisito não atendido: " + avisos.join("; ") : ""}.`);
   aplicarCombateAutomatico(f);
-  agendarAutosave(); renderConteudo();
-  status(avisos.length ? `“${nome}” entrou na ficha, mas ⚠ ${avisos.join("; ")}.`
-    : `Talento “${nome}” adicionado.`);
+  if (!silencioso) {
+    agendarAutosave(); renderConteudo();
+    status(avisos.length ? `“${nome}” entrou na ficha, mas ⚠ ${avisos.join("; ")}.`
+      : `Talento “${nome}” adicionado.`);
+  }
 }
 function removerTalento(f, indice) {
   if (!f) return;
@@ -4031,20 +4108,11 @@ function aplicarCombateAutomatico(f) {
   const prof = 2 + Math.floor((nivel - 1) / 4);
   const ef = efeitosTalentos(f);
   const especie = especieCatalogo(d.raca || f.raca || "");
-  const textoEquip = [d.armaduras, d.equipamentos, d.armas,
-    ...itensLista(d).map(i => i.nome)].join(" ").toLowerCase();
   const dex = modNum(d.atributo_destreza);
-  let ca = null;
-  if (/placa|plate/.test(textoEquip)) ca = 18;
-  else if (/cota de malha|chain mail/.test(textoEquip)) ca = 16;
-  else if (/camis[aã]o de malha|chain shirt/.test(textoEquip)) ca = 13 + Math.min(2, dex);
-  else if (/couro batido|studded/.test(textoEquip)) ca = 12 + dex;
-  else if (/armadura de couro|couro\b|leather/.test(textoEquip)) ca = 11 + dex;
-  else if (classe === "Bárbaro") ca = 10 + dex + modNum(d.atributo_constituicao);
-  else if (classe === "Monge") ca = 10 + dex + modNum(d.atributo_sabedoria);
-  else if (d.atributo_destreza !== undefined && d.atributo_destreza !== "") ca = 10 + dex;
-  if (ca !== null && /escudo|shield/.test(textoEquip)) ca += 2;
-  if (ca !== null) ca += ef.ca;
+  const caCalc = calcularCA(f);
+  const ca = caCalc.total;
+  d.ca_conta = caCalc.conta || "";
+  aplicarEspacosAutomaticos(f);
   const atributoConj = d.atributo_conjuracao || ATRIBUTO_CONJURACAO_CLASSE[classe] || "";
   const classes = classesFicha(f);
   const calculados = {
@@ -4054,7 +4122,7 @@ function aplicarCombateAutomatico(f) {
     deslocamento: especie ? String(especie.deslocamento + ef.deslocamento).replace(".", ",") + " m" : null,
     bonus_proficiencia: prof,
     percepcao_passiva: 10 + modNum(d.atributo_sabedoria) +
-      (d["pericia_Perceção"] === "sim" ? prof * (d["especializacao_Perceção"] === "sim" ? 2 : 1) : 0),
+      bonusPericia(d, "Percepção", prof),
     dado_vida: classes.length ? classes.map(c => `${c.nivel}d${c.dado}`).join(" + ") : null,
     atributo_conjuracao: ATRIBUTO_CONJURACAO_CLASSE[classe] || null,
     cd_magia: atributoConj ? 8 + prof + modNum(d["atributo_" + atributoConj]) : null,
@@ -4099,6 +4167,401 @@ function aplicarCombateAutomatico(f) {
       d.auto_valores_json = JSON.stringify(registrado);
     }
   }
+}
+
+
+
+// ---------- pilha 10 itens (01/01/2027): guia flutuante, mobile, pericias
+// em 3 niveis, CA pelas regras, antecedentes, magias por classe, origem
+// dos talentos ----------
+// Pericias: nivel 0 nenhuma, 1 proficiente (Prof.), 2 especializacao
+// (Esp., bonus dobrado), 3 maestria (Mest., bonus triplicado; nivel alem
+// da especializacao pedido pelo Thiago). Dados antigos (pericia_/ 
+// especializacao_ = "sim") migram sem perder nada; os campos antigos
+// continuam sincronizados para o resto do app.
+function nivelPericia(d, p) {
+  const n = parseInt((d || {})["nivel_pericia_" + p]);
+  if (n >= 0 && n <= 3) return n;
+  if ((d || {})["especializacao_" + p] === "sim") return 2;
+  if ((d || {})["pericia_" + p] === "sim") return 1;
+  return 0;
+}
+function definirNivelPericia(d, p, nivel) {
+  const n = Math.min(3, Math.max(0, parseInt(nivel) || 0));
+  d["nivel_pericia_" + p] = n;
+  d["pericia_" + p] = n >= 1 ? "sim" : "";
+  d["especializacao_" + p] = n >= 2 ? "sim" : "";
+  d["maestria_" + p] = n >= 3 ? "sim" : "";
+  return n;
+}
+const bonusPericia = (d, p, prof) => prof * nivelPericia(d, p);
+
+// Armaduras do Livro do Jogador: base e teto de Destreza (null = soma
+// toda a Des; 0 = nao soma Des). Reaproveita a tabela do rules.ts local.
+const ARMADURAS_CATALOGO = [
+  { nome: "Acolchoada", base: 11, tetoDes: null, tipo: "leve", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Couro", base: 11, tetoDes: null, tipo: "leve", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Couro batido", base: 12, tetoDes: null, tipo: "leve", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Gibão de peles", base: 12, tetoDes: 2, tipo: "média", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Camisão de malha", base: 13, tetoDes: 2, tipo: "média", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Brunea", base: 14, tetoDes: 2, tipo: "média", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Peitoral", base: 14, tetoDes: 2, tipo: "média", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Meia-armadura", base: 15, tetoDes: 2, tipo: "média", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Cota de anéis", base: 14, tetoDes: 0, tipo: "pesada", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Cota de malha", base: 16, tetoDes: 0, tipo: "pesada", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Cota de talas", base: 17, tetoDes: 0, tipo: "pesada", fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Placas", base: 18, tetoDes: 0, tipo: "pesada", fonte: FONTE_LIVRO_JOGADOR },
+];
+const semAcento = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+function armaduraEquipada(d) {
+  const texto = semAcento([d.armaduras, d.equipamentos,
+    ...itensLista(d).filter(i => i.equipado !== "nao").map(i => i.nome)].join(" ; "));
+  // a mais especifica primeiro (couro batido antes de couro, etc.)
+  const ordem = [...ARMADURAS_CATALOGO].sort((a, b) => b.nome.length - a.nome.length);
+  return ordem.find(a => texto.includes(semAcento(a.nome))) ||
+    (/placa|plate/.test(texto) ? ARMADURAS_CATALOGO.find(a => a.nome === "Placas") : null) ||
+    (/chain shirt/.test(texto) ? ARMADURAS_CATALOGO.find(a => a.nome === "Camisão de malha") : null) ||
+    (/chain mail/.test(texto) ? ARMADURAS_CATALOGO.find(a => a.nome === "Cota de malha") : null) ||
+    (/studded/.test(texto) ? ARMADURAS_CATALOGO.find(a => a.nome === "Couro batido") : null) ||
+    (/leather/.test(texto) ? ARMADURAS_CATALOGO.find(a => a.nome === "Couro") : null);
+}
+function calcularCA(f) {
+  const d = f.dados || {}, classe = d.classe || f.classe || "";
+  const classes = classesFicha(f).map(c => c.classe);
+  const dex = modNum(d.atributo_destreza);
+  const ef = efeitosTalentos(f);
+  const textoEquip = semAcento([d.armaduras, d.equipamentos, d.armas,
+    ...itensLista(d).map(i => i.nome)].join(" ; "));
+  const temEscudo = /escudo|shield/.test(textoEquip);
+  const armadura = armaduraEquipada(d);
+  const partes = [];
+  let base = null;
+  if (armadura) {
+    const somaDes = armadura.tetoDes === null ? dex : Math.min(armadura.tetoDes, dex);
+    base = armadura.base + somaDes;
+    partes.push(`${armadura.nome} ${armadura.base}` +
+      (armadura.tetoDes === 0 ? " (pesada: sem Destreza)"
+        : ` ${somaDes >= 0 ? "+" : "−"} ${Math.abs(somaDes)} Des${armadura.tetoDes === 2 ? " (média: teto +2)" : ""}`));
+  } else if (classes.includes("Bárbaro") || classe === "Bárbaro") {
+    base = 10 + dex + modNum(d.atributo_constituicao);
+    partes.push(`Defesa sem armadura (Bárbaro) 10 ${dex >= 0 ? "+" : "−"} ${Math.abs(dex)} Des + ${modNum(d.atributo_constituicao)} Con`);
+  } else if (classes.includes("Monge") || classe === "Monge") {
+    base = 10 + dex + modNum(d.atributo_sabedoria);
+    partes.push(`Defesa sem armadura (Monge) 10 ${dex >= 0 ? "+" : "−"} ${Math.abs(dex)} Des + ${modNum(d.atributo_sabedoria)} Sab`);
+    if (temEscudo) partes.push("escudo não soma na Defesa sem armadura do Monge");
+  } else if (d.atributo_destreza !== undefined && d.atributo_destreza !== "") {
+    base = 10 + dex;
+    partes.push(`Sem armadura 10 ${dex >= 0 ? "+" : "−"} ${Math.abs(dex)} Des`);
+  }
+  if (base === null) return { total: null, conta: "" };
+  let total = base;
+  const mongeSemArmadura = !armadura && (classes.includes("Monge") || classe === "Monge") &&
+    !(classes.includes("Bárbaro") || classe === "Bárbaro");
+  if (temEscudo && !mongeSemArmadura) { total += 2; partes.push("+2 escudo"); }
+  // itens registrados que somam CA (campo ca no item ou "+N CA" no nome)
+  itensLista(d).forEach(i => {
+    const bonus = parseInt(i.ca) || parseInt((String(i.nome || "").match(/\+(\d+)\s*(?:de\s*)?CA/i) || [])[1]) || 0;
+    if (bonus && i.nome) { total += bonus; partes.push(`+${bonus} ${i.nome}`); }
+  });
+  if (ef.ca) { total += ef.ca; partes.push(`+${ef.ca} talentos`); }
+  return { total, conta: partes.join(" · ") + ` = ${total}` };
+}
+
+// Espacos de magia automaticos: conjurador completo, meio conjurador e
+// pacto do Bruxo separado. Multiclasse de conjuradores usa a tabela
+// combinada (nivel de conjurador = completo + metade do meio, arredondado
+// para cima conforme o Livro do Jogador 2024); pacto fica fora da tabela.
+const TIPO_CONJURADOR = { "Bardo": "completo", "Clérigo": "completo", "Druida": "completo",
+  "Feiticeiro": "completo", "Mago": "completo", "Paladino": "meio",
+  "Patrulheiro": "meio", "Bruxo": "pacto" };
+function espacosAutomaticos(f) {
+  const classes = classesFicha(f);
+  const conjuradoras = classes.filter(c => TIPO_CONJURADOR[c.classe]);
+  if (!conjuradoras.length) return null;
+  const porClasse = conjuradoras.map(c => {
+    const tipo = TIPO_CONJURADOR[c.classe];
+    const atributo = ATRIBUTO_CONJURACAO_CLASSE[c.classe] || "";
+    const prof = bonusProficiencia(f);
+    const modAtr = atributo ? modNum((f.dados || {})["atributo_" + atributo]) : 0;
+    return { classe: c.classe, nivel: c.nivel, tipo, atributo,
+      cd: atributo ? 8 + prof + modAtr : null,
+      ataque: atributo ? prof + modAtr : null,
+      espacos: espacosParaNivel(c.classe, c.nivel) || [] };
+  });
+  const nivelConjurador = conjuradoras.reduce((s, c) =>
+    s + (TIPO_CONJURADOR[c.classe] === "completo" ? c.nivel
+      : TIPO_CONJURADOR[c.classe] === "meio" ? Math.ceil(c.nivel / 2) : 0), 0);
+  const naoPacto = conjuradoras.filter(c => TIPO_CONJURADOR[c.classe] !== "pacto");
+  let espacos = Array(9).fill(0), conta = "";
+  if (naoPacto.length === 1 && conjuradoras.length === 1) {
+    const linha = espacosParaNivel(naoPacto[0].classe, naoPacto[0].nivel) || [];
+    linha.forEach((n, i) => espacos[i] = n || 0);
+    conta = `Tabela de ${naoPacto[0].classe} nível ${naoPacto[0].nivel}`;
+  } else if (naoPacto.length) {
+    const linha = ESPACOS_CONJURADOR_COMPLETO[Math.min(20, Math.max(1, nivelConjurador)) - 1] || [];
+    linha.forEach((n, i) => espacos[i] = n || 0);
+    conta = `Multiclasse: nível de conjurador ${nivelConjurador} ` +
+      `(${naoPacto.map(c => `${c.classe} ${c.nivel}`).join(" + ")}) na tabela combinada`;
+  }
+  const bruxo = conjuradoras.find(c => c.classe === "Bruxo");
+  let pacto = null;
+  if (bruxo) {
+    const linha = espacosParaNivel("Bruxo", bruxo.nivel) || [];
+    const circulo = linha.findIndex(n => n > 0) + 1;
+    pacto = { qtd: circulo ? linha[circulo - 1] : 0, circulo: circulo || 1, nivel: bruxo.nivel };
+    conta += (conta ? " · " : "") + `Pacto do Bruxo ${bruxo.nivel}: ${pacto.qtd} espaço(s) de ${pacto.circulo}º círculo (descanso curto)`;
+  }
+  return { espacos, pacto, porClasse, conta, nivelConjurador };
+}
+function aplicarEspacosAutomaticos(f) {
+  const auto = espacosAutomaticos(f);
+  if (!auto) return null;
+  const d = f.dados;
+  const atuais = espacosLista(d);
+  const registro = jsonSeguro(d.auto_valores_json, {});
+  const ultimoAuto = Array.isArray(registro.espacos_auto) ? registro.espacos_auto : null;
+  const totaisAtuais = atuais.map(e => parseInt(e.total) || 0);
+  const vazio = totaisAtuais.every(n => !n);
+  const igualAuto = ultimoAuto && JSON.stringify(totaisAtuais) === JSON.stringify(ultimoAuto);
+  if (vazio || igualAuto) {
+    d.espacos_json = JSON.stringify(auto.espacos.map((total, i) => ({
+      total, usados: Math.min(parseInt(atuais[i].usados) || 0, total) })));
+    registro.espacos_auto = auto.espacos;
+    d.auto_valores_json = JSON.stringify(registro);
+  }
+  // pacto sempre registrado a parte (nao mistura com a tabela)
+  d.espacos_pacto_json = JSON.stringify(auto.pacto || {});
+  return auto;
+}
+
+// Antecedentes do Livro do Jogador 2024 (16). O catalogo local do Muse
+// so tinha 4 do SRD 5.2; os demais entram com atributos/pericias/
+// ferramenta/talento de origem conhecidos e equipamento resumido.
+// Equipamento: pacote do antecedente ou 50 PO no lugar dele.
+const ANTECEDENTES_CATALOGO = [
+  ["Acólito", ["inteligencia","sabedoria","carisma"], ["Intuição","Religião"], "Suprimentos de caligrafia", "Iniciado em Magia", "Suprimentos de caligrafia, livro de orações, símbolo sagrado, pergaminhos, manto, 8 PO"],
+  ["Artesão", ["forca","destreza","inteligencia"], ["Investigação","Persuasão"], "Uma ferramenta de artesão", "Artesão", "Ferramenta de artesão, 2 bolsas, roupas de viajante, 32 PO"],
+  ["Artista", ["forca","destreza","carisma"], ["Acrobacia","Atuação"], "Um instrumento musical", "Músico", "Instrumento musical, 2 fantasias, espelho, perfume, roupas de viajante, 11 PO"],
+  ["Camponês", ["forca","constituicao","sabedoria"], ["Adestrar Animais","Natureza"], "Ferramentas de carpinteiro", "Vigoroso", "Foice, ferramentas de carpinteiro, panela de ferro, pá, roupas de viajante, 30 PO"],
+  ["Charlatão", ["destreza","constituicao","carisma"], ["Enganação","Prestidigitação"], "Kit de falsificação", "Habilidoso", "Kit de falsificação, fantasia, roupas finas, 15 PO"],
+  ["Criminoso", ["destreza","constituicao","inteligencia"], ["Furtividade","Prestidigitação"], "Ferramentas de ladrão", "Alerta", "Ferramentas de ladrão, 2 adagas, pé de cabra, bolsa, roupas de viajante, 16 PO"],
+  ["Eremita", ["constituicao","sabedoria","carisma"], ["Medicina","Religião"], "Kit de herbalismo", "Curandeiro", "Cajado, kit de herbalismo, lamparina, livro, pergaminho, roupas de viajante, 16 PO"],
+  ["Escriba", ["destreza","inteligencia","sabedoria"], ["Investigação","Percepção"], "Suprimentos de caligrafia", "Habilidoso", "Suprimentos de caligrafia, lamparina, óleo, pergaminhos, roupas finas, 23 PO"],
+  ["Guarda", ["forca","inteligencia","sabedoria"], ["Atletismo","Percepção"], "Um conjunto de jogos", "Alerta", "Lança, besta leve e virotes, conjunto de jogos, algemas, lanterna, roupas de viajante, 12 PO"],
+  ["Guia", ["destreza","constituicao","sabedoria"], ["Furtividade","Sobrevivência"], "Ferramentas de cartógrafo", "Iniciado em Magia", "Arco curto e flechas, ferramentas de cartógrafo, saco de dormir, tenda, roupas de viajante, 3 PO"],
+  ["Marinheiro", ["forca","destreza","sabedoria"], ["Acrobacia","Percepção"], "Ferramentas de navegador", "Brigão de Taverna", "Adaga, ferramentas de navegador, corda, roupas de viajante, 20 PO"],
+  ["Mercador", ["constituicao","inteligencia","carisma"], ["Adestrar Animais","Persuasão"], "Ferramentas de navegador", "Sortudo", "Ferramentas de navegador, 2 bolsas, roupas de viajante, 22 PO"],
+  ["Nobre", ["forca","inteligencia","carisma"], ["História","Persuasão"], "Um conjunto de jogos", "Habilidoso", "Conjunto de jogos, perfume, roupas finas, 29 PO"],
+  ["Sábio", ["constituicao","inteligencia","sabedoria"], ["Arcanismo","História"], "Suprimentos de caligrafia", "Iniciado em Magia", "Cajado, suprimentos de caligrafia, livro, pergaminhos, manto, 8 PO"],
+  ["Soldado", ["forca","destreza","constituicao"], ["Atletismo","Intimidação"], "Um conjunto de jogos", "Atacante Selvagem", "Lança, arco curto e flechas, conjunto de jogos, kit de curandeiro, roupas de viajante, 14 PO"],
+  ["Andarilho", ["destreza","sabedoria","carisma"], ["Intuição","Furtividade"], "Ferramentas de ladrão", "Sortudo", "Adagas, ferramentas de ladrão, conjunto de jogos, saco de dormir, bolsa, roupas de viajante, 16 PO"],
+].map(([nome, atributos, pericias, ferramenta, talento, equipamento]) =>
+  ({ nome, atributos, pericias, ferramenta, talento, equipamento, fonte: FONTE_LIVRO_JOGADOR }));
+const antecedenteCatalogo = nome =>
+  ANTECEDENTES_CATALOGO.find(a => a.nome === nome) || null;
+
+function modalAntecedente(f) {
+  if (!f) return;
+  coletarFormFicha();
+  const d = f.dados;
+  const permitidos = ANTECEDENTES_CATALOGO.filter(a => fontePermitida(f, a.fonte));
+  const atual = antecedenteCatalogo(d.antecedente) || permitidos[0] || ANTECEDENTES_CATALOGO[0];
+  const opcoes = permitidos.map(a =>
+    `<option value="${esc(a.nome)}"${a.nome === atual.nome ? " selected" : ""}>${esc(a.nome)} · ${esc(a.fonte)}</option>`).join("");
+  const blocoDetalhe = a => `
+    <p><b>${esc(a.nome)}</b><span class="selo-fonte">${esc(a.fonte)}</span></p>
+    <ul class="antecedente-detalhe">
+      <li>Atributos: ${a.atributos.map(k => (ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]).join(", ")}</li>
+      <li>Perícias: ${a.pericias.join(" e ")}</li>
+      <li>Ferramenta: ${esc(a.ferramenta)}</li>
+      <li>Talento de origem: ${esc(a.talento)}</li>
+      <li>Equipamento: ${esc(a.equipamento)} (ou 50 PO no lugar do pacote)</li>
+    </ul>
+    <div class="campos">
+      <label class="campo"><span>Aumentos de atributo</span><select name="modo_aumento" id="ant-modo">
+        <option value="2-1">+2 em um e +1 em outro</option>
+        <option value="1-1-1">+1 nos três</option></select></label>
+      <label class="campo"><span>+2 em</span><select name="aumento_dois" id="ant-dois">
+        ${a.atributos.map(k => `<option value="${k}">${(ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]}</option>`).join("")}</select></label>
+      <label class="campo"><span>+1 em</span><select name="aumento_um" id="ant-um">
+        ${a.atributos.map((k, i) => `<option value="${k}"${i === 1 ? " selected" : ""}>${(ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]}</option>`).join("")}</select></label>
+      <label class="campo"><span>Equipamento inicial</span><select name="equipamento_modo">
+        <option value="pacote">Pacote do antecedente</option>
+        <option value="ouro">50 PO no lugar do pacote</option>
+        <option value="nenhum">Não adicionar equipamento</option></select></label>
+    </div>
+    <p class="muted">Ao confirmar: perícias marcadas como proficientes, ferramenta nas proficiências, talento de origem adicionado com origem registrada e aumentos somados aos atributos (teto 20). Se trocar de antecedente depois, confira os aumentos antigos no log.</p>`;
+  abrirModal("Antecedente", `<div class="campos">
+      <label class="campo largo"><span>Antecedente (${permitidos.length} das fontes permitidas)</span>
+      <select name="antecedente_nome" id="ant-nome">${opcoes}</select></label></div>
+    <div id="ant-detalhe">${blocoDetalhe(atual)}</div>`,
+    async dados => {
+      const a = antecedenteCatalogo(dados.antecedente_nome);
+      if (!a) throw new Error("Escolha um antecedente do catálogo.");
+      aplicarAntecedente(f, a, dados);
+    }, "Aplicar antecedente");
+  const seletor = $("ant-nome");
+  if (seletor) seletor.onchange = () => {
+    const a = antecedenteCatalogo(seletor.value);
+    if (a) { $("ant-detalhe").innerHTML = blocoDetalhe(a); melhorarInputsNumero($("hub-modal")); }
+  };
+}
+function aplicarAntecedente(f, a, dados) {
+  const d = f.dados;
+  d.antecedente = a.nome;
+  d.antecedente_fonte = a.fonte;
+  const aumentos = {};
+  if (dados.modo_aumento === "1-1-1") a.atributos.forEach(k => aumentos[k] = 1);
+  else {
+    const dois = a.atributos.includes(dados.aumento_dois) ? dados.aumento_dois : a.atributos[0];
+    let um = a.atributos.includes(dados.aumento_um) ? dados.aumento_um : a.atributos[1];
+    if (um === dois) um = a.atributos.find(k => k !== dois);
+    aumentos[dois] = 2; aumentos[um] = 1;
+  }
+  const aplicados = [];
+  Object.entries(aumentos).forEach(([k, v]) => {
+    const atual = parseInt(d["atributo_" + k]);
+    if (atual > 0) {
+      const novo = Math.min(20, atual + v);
+      d["atributo_" + k] = novo;
+      aplicados.push(`+${novo - atual} ${(ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]}`);
+    } else aplicados.push(`+${v} ${(ATRIBUTOS.find(([x]) => x === k) || [k, k])[1]} (atributo ainda vazio: some ao preencher)`);
+  });
+  d.antecedente_aumentos_json = JSON.stringify(aumentos);
+  a.pericias.forEach(p => { if (nivelPericia(d, p) < 1) definirNivelPericia(d, p, 1); });
+  const profs = String(d.proficiencias || "").trim();
+  if (!profs.toLowerCase().includes(a.ferramenta.toLowerCase().slice(0, 12)))
+    d.proficiencias = (profs ? profs + "\n" : "") + a.ferramenta + ` (antecedente ${a.nome})`;
+  // talento de origem com origem registrada
+  const jaTem = talentosFicha(f).some(t => t.nome === a.talento &&
+    t.origem && t.origem.tipo === "antecedente");
+  if (!jaTem) {
+    const talento = catalogoTalentos(f).find(t => t.nome === a.talento);
+    if (talento) adicionarTalento(f, `${talento.nome}|${talento.fonte || ""}`,
+      { tipo: "antecedente", quando: "criação", porque: `Talento de origem do antecedente ${a.nome}` }, true);
+  }
+  if (dados.equipamento_modo === "pacote") {
+    const itens = itensLista(d);
+    itens.push({ nome: `Equipamento de antecedente (${a.nome})`, qtd: 1, peso: "",
+      observacao: a.equipamento, origem: `Antecedente ${a.nome}`, pago: "nao",
+      valor_pago: "", fonte: a.fonte, data_aquisicao: new Date().toISOString().slice(0, 10) });
+    d.itens_json = JSON.stringify(itens);
+  } else if (dados.equipamento_modo === "ouro") {
+    d.moeda_po = (parseInt(d.moeda_po) || 0) + 50;
+  }
+  registrarLog(f, "antecedente",
+    `Antecedente aplicado: ${a.nome} (${a.fonte}). Aumentos: ${aplicados.join(", ")}. ` +
+    `Perícias: ${a.pericias.join(" e ")}. Ferramenta: ${a.ferramenta}. Talento de origem: ${a.talento}. ` +
+    `Equipamento: ${dados.equipamento_modo === "ouro" ? "50 PO" : dados.equipamento_modo === "pacote" ? "pacote do antecedente" : "não adicionado"}.`);
+  aplicarCombateAutomatico(f);
+  agendarAutosave(); renderConteudo();
+  status(`Antecedente ${a.nome} aplicado na ficha.`);
+}
+function modalOrigemTalento(f, indice) {
+  const lista = talentosFicha(f), t = lista[indice];
+  if (!t) return;
+  const o = t.origem || {};
+  abrirModal(`Origem do talento: ${esc(t.nome)}`, `<div class="campos">
+    <label class="campo"><span>Quando pegou</span><select name="quando">
+      ${["criação", "nível", "antecedente", "manual"].map(x =>
+        `<option value="${x}"${o.quando === x ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+    <label class="campo"><span>Nível em que pegou</span>
+      <input name="nivel" type="number" min="1" max="20" value="${esc(o.nivel || "")}"></label>
+    <label class="campo largo"><span>Por que pegou (fonte da concessão)</span>
+      <input name="porque" value="${esc(o.porque || "")}" placeholder="Ex.: talento de origem do antecedente Soldado"></label>
+    <label class="campo"><span>Data</span><input name="data" type="date" value="${esc(o.data || "")}"></label>
+    </div>`,
+    async dados => {
+      lista[indice].origem = { tipo: dados.quando, quando: dados.quando,
+        nivel: dados.nivel || "", porque: String(dados.porque || "").trim(),
+        data: dados.data || "" };
+      salvarTalentos(f, lista);
+      registrarLog(f, "talento", `Origem do talento ${t.nome} registrada: ${dados.quando}${dados.porque ? " — " + dados.porque : ""}.`);
+      agendarAutosave(); renderConteudo();
+    }, "Salvar origem");
+}
+
+// Guia flutuante: posicao/tamanho/minimizado lembrados no navegador.
+const GUIA_PREFS_CHAVE = "fichas-guia-flutuante";
+function guiaPrefs() {
+  try { return JSON.parse(localStorage.getItem(GUIA_PREFS_CHAVE) || "{}"); }
+  catch (e) { return {}; }
+}
+function salvarGuiaPrefs(p) {
+  try { localStorage.setItem(GUIA_PREFS_CHAVE, JSON.stringify(p)); } catch (e) {}
+}
+function ligarGuiaFlutuante() {
+  const guia = $("guia-criacao");
+  if (!guia) return;
+  const prefs = guiaPrefs();
+  const mobile = window.innerWidth <= 760;
+  if (prefs.fechado) guia.classList.add("guia-fechado");
+  if (prefs.minimizado) guia.classList.add("guia-minimizado");
+  if (!mobile) {
+    if (prefs.largura) guia.style.width = Math.min(prefs.largura, window.innerWidth - 24) + "px";
+    if (prefs.altura) guia.style.height = Math.min(prefs.altura, window.innerHeight - 24) + "px";
+    if (prefs.x !== undefined && prefs.y !== undefined) {
+      guia.style.left = Math.max(0, Math.min(prefs.x, window.innerWidth - 120)) + "px";
+      guia.style.top = Math.max(0, Math.min(prefs.y, window.innerHeight - 80)) + "px";
+      guia.style.right = "auto"; guia.style.bottom = "auto";
+    }
+  } else if (prefs.alturaMobile) {
+    guia.style.height = Math.min(prefs.alturaMobile, window.innerHeight * 0.85) + "px";
+  }
+  const cabecalho = guia.querySelector(".guia-cabecalho");
+  const arrastar = (inicio, mover, fim) => {
+    const aoMover = e => { e.preventDefault(); mover(e); };
+    const aoSoltar = e => {
+      document.removeEventListener("pointermove", aoMover);
+      document.removeEventListener("pointerup", aoSoltar);
+      if (fim) fim(e);
+    };
+    document.addEventListener("pointermove", aoMover);
+    document.addEventListener("pointerup", aoSoltar);
+  };
+  if (cabecalho && !mobile) {
+    cabecalho.addEventListener("pointerdown", e => {
+      if (e.target.closest("button")) return;
+      const r = guia.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      guia.style.right = "auto"; guia.style.bottom = "auto";
+      arrastar(e, ev => {
+        guia.style.left = Math.max(0, Math.min(ev.clientX - dx, window.innerWidth - 120)) + "px";
+        guia.style.top = Math.max(0, Math.min(ev.clientY - dy, window.innerHeight - 60)) + "px";
+      }, () => {
+        const p = guiaPrefs(), r2 = guia.getBoundingClientRect();
+        p.x = Math.round(r2.left); p.y = Math.round(r2.top); salvarGuiaPrefs(p);
+      });
+    });
+  }
+  guia.querySelectorAll("[data-guia-redimensionar]").forEach(alca => {
+    alca.addEventListener("pointerdown", e => {
+      e.preventDefault(); e.stopPropagation();
+      const modo = alca.dataset.guiaRedimensionar;
+      const r = guia.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+      arrastar(e, ev => {
+        if (mobile || modo.includes("largura"))
+          if (!mobile) guia.style.width = Math.max(280, Math.min(r.width + ev.clientX - x0, window.innerWidth - 16)) + "px";
+        if (modo.includes("altura") || mobile) {
+          const delta = mobile ? y0 - ev.clientY : ev.clientY - y0;
+          guia.style.height = Math.max(140, Math.min(r.height + delta, window.innerHeight * 0.92)) + "px";
+        }
+      }, () => {
+        const p = guiaPrefs(), r2 = guia.getBoundingClientRect();
+        if (mobile) p.alturaMobile = Math.round(r2.height);
+        else { p.largura = Math.round(r2.width); p.altura = Math.round(r2.height); }
+        salvarGuiaPrefs(p);
+      });
+    });
+  });
+}
+function alternarGuiaFlutuante(acao) {
+  const p = guiaPrefs();
+  if (acao === "fechar") p.fechado = true;
+  if (acao === "abrir") { p.fechado = false; p.minimizado = false; }
+  if (acao === "minimizar") p.minimizado = !p.minimizado;
+  salvarGuiaPrefs(p);
+  renderConteudo();
 }
 
 
