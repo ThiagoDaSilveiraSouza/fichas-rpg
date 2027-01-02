@@ -1045,6 +1045,30 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
  .pericia-nome{font-size:13px;padding-left:4px}
  .ficha-lateral button{font-size:11.5px;padding:7px 8px}
 }
+
+/* pilha 7 itens (01/01/2027 noite) */
+/* 5. modal sempre acima da barra fixa e de qualquer fixo; guia abaixo do modal */
+.modal-fundo,#hub-modal{position:fixed;inset:0;z-index:200}
+.guia-flutuante,.guia-reabrir{z-index:90}
+#toast{z-index:220}
+#loading{z-index:210}
+#menu-contexto{z-index:190}
+/* 3. inputs: stepper alinhado, espacamento, select com padding */
+.numero-passo{display:inline-flex;align-items:stretch}
+.numero-passo input{height:auto;align-self:stretch;margin:0!important}
+.numero-passo .passo-btn{align-self:stretch;height:auto;min-height:0;display:grid;place-items:center;margin:0}
+#app select,#hub-modal select,select{padding-right:38px!important;background-position:right 14px center}
+.campo>.btn,.campo>button{margin-top:8px}
+.hub-acoes{margin-top:10px}
+button+.numero-passo,.numero-passo+button{margin-left:8px}
+.campo .btn{margin-top:8px}
+/* 4. tabela estreita de espacos */
+.tabela-espacos{width:100%;max-width:460px;border-collapse:collapse}
+.tabela-espacos th,.tabela-espacos td{padding:6px 8px;border-bottom:1px solid var(--hub-borda);text-align:left;vertical-align:middle}
+.tabela-espacos thead th{color:var(--hub-sec);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.tabela-espacos .numero-passo{width:112px}
+.espaco-nivel-titulo{margin-right:8px;white-space:nowrap}
+.anotacoes-filtro{align-items:end}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -1140,4 +1164,4 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-pilha11-v17"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-pilha7-v18"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

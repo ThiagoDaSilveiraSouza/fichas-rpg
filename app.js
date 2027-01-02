@@ -1133,7 +1133,9 @@ const ICONE_ABA = {
   config: iconeSvg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>'),
 };
 const COR_CLASSE = {"Bárbaro":"#b3543f","Bardo":"#c9862b","Bruxo":"#4f7a5e","Clérigo":"#c69a54","Druida":"#65b987","Feiticeiro":"#e07a5f","Guerreiro":"#8d6e63","Ladino":"#6a9dd8","Mago":"#4a6fa5","Monge":"#7fb5b5","Paladino":"#d4af37","Patrulheiro":"#5a9367"};
-const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]].map(([nome,nivel,escola]) => ({ nome, nivel, escola, fonte: FONTE_LIVRO_JOGADOR }));
+const MAGIAS_SEM_NIVEL_SUPERIOR = ["Escudo Arcano","Armadura de Mago","Detectar Magia","Passo Nebuloso","Teia","Porta Dimensional","Teletransporte","Desejo"];
+const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]].map(([nome,nivel,escola]) => ({ nome, nivel, escola, fonte: FONTE_LIVRO_JOGADOR,
+  permiteNivelSuperior: nivel >= 1 && !MAGIAS_SEM_NIVEL_SUPERIOR.includes(nome) }));
 const mod = v => { const m = Math.floor(((parseInt(v) || 10) - 10) / 2); return (m >= 0 ? "+" : "") + m; };
 const jsonSeguro = (v, padrao) => { try { const x = JSON.parse(v || ""); return x ?? padrao; } catch (e) { return padrao; } };
 let camposFaltandoAtual = new Set();
@@ -1162,7 +1164,7 @@ function itensGuiaFicha(f) {
     talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.pericias) || 0), 0);
   const espEsperadas = especializacoesEsperadas(f);
   const especializacoesMarcadas = PERICIAS.filter(p => flagsPericia(d, p).esp).length;
-  const meioMarcadas = PERICIAS.filter(p => flagsPericia(d, p).meio && !flagsPericia(d, p).prof);
+  const meioMarcadas = PERICIAS.filter(p => flagsPericia(d, p).meio);
   const espSemProf = PERICIAS.filter(p => flagsPericia(d, p).esp && !flagsPericia(d, p).prof);
   const especie = especieCatalogo(d.raca || f.raca || "");
   const itens = [
@@ -1202,7 +1204,7 @@ function itensGuiaFicha(f) {
      `${espEsperadas.fontes.length ? "Direito: " + espEsperadas.fontes.join("; ") + ". " : "Nenhuma classe/talento concede especialização nesta ficha. "}Marcadas: ${especializacoesMarcadas} de ${espEsperadas.total}.${espSemProf.length ? " Esp. sem Prof. em " + espSemProf.join(", ") + ": especialização exige proficiência." : ""} Marca Prof. e Esp. na perícia.`]);
   if (meioMarcadas.length && !versatilidadeBardo(f)) itens.push(
     ["ficha","","½ Prof. marcado sem Versatilidade do Bardo", false, "confere",
-     `½ Prof. está marcado em ${meioMarcadas.join(", ")}, mas metade do bônus só vem do Faz-Tudo/Versatilidade do Bardo (nível 2) em teste sem proficiência. Confira a marcação.`]);
+     `½ Prof. está marcado em ${meioMarcadas.join(", ")}, mas metade do bônus vem do Faz-Tudo/Versatilidade do Bardo (nível 2). Confira a marcação; os círculos marcados somam.`]);
   if (versatilidadeBardo(f)) itens.push(
     ["ficha","","Versatilidade do Bardo (½ Prof.)", true, "confere",
      "Bardo nível 2+: marca ½ Prof. nas perícias sem proficiência para somar metade do bônus (arredondado para baixo)."]);
@@ -1325,7 +1327,7 @@ function telaFicha(f) {
         <span class="pericia-nome">${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span>
         <button type="button" class="pericia-total" data-pericia-total="${esc(p)}" data-macro-rolar="1d20${fmtMod(total)}"
           data-macro-rotulo="${esc(f.nome+" · "+p)}" data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar ${p}">${fmtMod(total)}</button></div>`;}).join("")}
-      </div><p class="muted">Círculos somáveis, cada um por si: <b>Prof.</b> soma a proficiência, <b>Esp.</b> soma de novo (dobrado, exige Prof.), <b>½ Prof.</b> soma metade arredondada para baixo só sem proficiência (Versatilidade do Bardo nível 2). Toque no número para rolar.</p>${avisoPericiasHtml(f)}`)}
+      </div><p class="muted">Círculos somáveis, cada um por si: <b>Prof.</b> soma a proficiência, <b>Esp.</b> soma de novo (dobrado, exige Prof.), <b>½ Prof.</b> soma metade arredondada para baixo (Versatilidade do Bardo nível 2); os três marcados somam todos. Toque no número para rolar.</p>${avisoPericiasHtml(f)}`)}
     ${painel("Talentos", talentosHtml(f))}
     </div>
     <div class="ficha-coluna">
@@ -1379,15 +1381,21 @@ function telaFicha(f) {
       <p class="muted">Atributo, CD e ataque preenchem sozinhos pela classe. CD sugerida: <b>${d.atributo_conjuracao?8+prof+modNum(d["atributo_"+d.atributo_conjuracao]):"—"}</b> · Ataque sugerido: <b>${d.atributo_conjuracao?fmtMod(prof+modNum(d["atributo_"+d.atributo_conjuracao])):"—"}</b></p>
       ${autoMagia && autoMagia.porClasse.length > 1 ? `<div class="magias-por-classe">${autoMagia.porClasse.map(c =>
         `<p class="muted"><b>${esc(c.classe)} ${c.nivel}</b> (${c.tipo === "pacto" ? "Magia de Pacto" : c.tipo === "meio" ? "meio conjurador" : "conjurador completo"}): atributo ${(ATRIBUTOS.find(([k]) => k === c.atributo) || [c.atributo, c.atributo])[1]}, CD ${c.cd ?? "—"}, ataque ${c.ataque === null ? "—" : fmtMod(c.ataque)}</p>`).join("")}</div>` : ""}`)}
-    ${painel("Espaços de magia", `<div class="espacos">
-      ${espacos.map((e,i)=>`<div class="espaco-nivel"><b>${i+1}º</b>
-        <label>Total <input data-espaco="${i}:total" type="number" min="0" max="9" value="${esc(e.total)}"></label>
-        <label>Usados <input data-espaco="${i}:usados" type="number" min="0" max="9" value="${esc(e.usados)}"></label>
-        <span class="pips">${Array.from({length:parseInt(e.total)||0},(_,k)=>`<i class="${k<(parseInt(e.usados)||0)?"usado":""}"></i>`).join("")}</span></div>`).join("")}
-      </div>
+    ${painel("Espaços de magia", (() => {
+      const niveisVisiveis = espacos.map((e,i)=>i).filter(i =>
+        (parseInt(espacos[i].total)||0) > 0 || (autoMagia && (autoMagia.espacos[i]||0) > 0));
+      const linhas = niveisVisiveis.map(i => { const e = espacos[i]; return `<tr>
+        <th scope="row"><span class="espaco-nivel-titulo">${i+1}º nível</span>
+          <button type="button" class="btn btn-mini" data-conjurar-nivel="${i+1}">Conjurar</button></th>
+        <td><input data-espaco="${i}:total" type="number" min="0" max="9" value="${esc(e.total)}" aria-label="Total de espaços de ${i+1}º nível"></td>
+        <td><input data-espaco="${i}:usados" type="number" min="0" max="9" value="${esc(e.usados)}" aria-label="Espaços usados de ${i+1}º nível"></td>
+        <td><span class="pips">${Array.from({length:parseInt(e.total)||0},(_,k)=>`<i class="${k<(parseInt(e.usados)||0)?"usado":""}"></i>`).join("")}</span></td></tr>`; }).join("");
+      return `${niveisVisiveis.length ? `<table class="tabela-espacos"><thead><tr><th>Nível</th><th>Total</th><th>Usado</th><th aria-label="Marcadores"></th></tr></thead><tbody>${linhas}</tbody></table>`
+        : `<p class="muted">Sem espaços de magia para a classe e o nível atuais.</p>`}
       ${autoMagia ? `<p class="muted">Automático: ${esc(autoMagia.conta)}. Ajustar o total pelos botões vira manual e o app não sobrescreve.</p>` : ""}
-      ${pactoAtual && pactoAtual.qtd ? `<p class="muted"><b>Magia de Pacto (Bruxo ${pactoAtual.nivel}):</b> ${pactoAtual.qtd} espaço(s) de ${pactoAtual.circulo}º círculo, recuperados em descanso curto — separados da tabela acima.</p>` : ""}
-      <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo (restaura espaços e PV)</button>`)}
+      ${pactoAtual && pactoAtual.qtd ? `<p class="muted"><b>Magia de Pacto (Bruxo ${pactoAtual.nivel}):</b> ${pactoAtual.qtd} espaço(s) de ${pactoAtual.circulo}º círculo, recuperados em descanso curto — separados da tabela acima.
+        <button type="button" class="btn btn-mini" data-conjurar-pacto>Conjurar (pacto)</button></p>` : ""}
+      <button type="button" class="btn btn-mini" data-descanso-longo>Descanso longo (restaura espaços e PV)</button>`; })())}
     ${painel("Magias do personagem", magiasHtml(f))}
   </div>`;
   const abaMochila = `<div class="ficha-grade">
@@ -1511,6 +1519,10 @@ function renderConteudo(manterFocoBusca) {
   ligarAutosave();
   melhorarInputsNumero(c);
   ligarGuiaFlutuante();
+  [["filtro-anotacoes-modo","modo"],["filtro-anotacoes-data","data"],
+   ["filtro-anotacoes-de","de"],["filtro-anotacoes-ate","ate"]].forEach(([id,chave]) => {
+    const el = $(id); if (el) el.onchange = () => { filtroAnotacoes[chave] = el.value; renderConteudo(); };
+  });
   document.querySelectorAll("[data-atributo]").forEach(inp => inp.oninput = () => { $("mod-" + inp.dataset.atributo).textContent = mod(inp.value); });
   atualizarSelecao();
   sincronizarRota();
@@ -2975,7 +2987,7 @@ document.addEventListener("click", async e => {
   if (alvo("[data-descanso-longo]")) { coletarFormFicha(); const d = fichaAberta.dados;
     if (d.pv_maximo) d.pv_atual = d.pv_maximo;
     d.pv_temporario = 0; d.morte_sucessos = 0; d.morte_falhas = 0;
-    const espacos = espacosLista(d); espacos.forEach(e => e.usados = 0);
+    const espacos = espacosLista(d); espacos.forEach(e => e.usados = 0); d.pacto_usados = 0;
     d.espacos_json = JSON.stringify(espacos);
     const totalDados = parseInt(String(d.dado_vida || "").match(/^(\d+)/)?.[1]) || parseInt(d.nivel) || 1;
     d.dados_vida_usados = Math.max(0, (parseInt(d.dados_vida_usados) || 0) - Math.max(1, Math.floor(totalDados / 2)));
@@ -2990,10 +3002,17 @@ document.addEventListener("click", async e => {
     fichaAberta.dados.ataques_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
   if (alvo("[data-adicionar-item]")) { coletarFormFicha(); return modalAdicionarItem(fichaAberta); }
   if (alvo("[data-item-avulso]")) { coletarFormFicha();
-    const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "", observacao: "", origem: "Adicionado manualmente", pago: "", valor_pago: "", fonte: "Meus conteúdos", data_aquisicao: new Date().toISOString().slice(0,10) });
-    registrarLog(fichaAberta, "equipamento", "Item avulso adicionado à mochila.");
-    fichaAberta.dados.itens_json = JSON.stringify(a); retornoModalItens = false;
-    fecharModal(); agendarAutosave(); return renderConteudo(); }
+    modalDescricaoItem(fichaAberta, "Item avulso (linha editável)", async descricao => {
+      const a = itensLista(fichaAberta.dados);
+      a.push({ nome: "", qtd: 1, peso: "", observacao: descricao || "", descricao_adicao: descricao || "",
+        origem: "Adicionado manualmente", pago: "", valor_pago: "", fonte: "Meus conteúdos",
+        data_aquisicao: new Date().toISOString().slice(0,10) });
+      registrarLog(fichaAberta, "equipamento", "Item avulso adicionado à mochila." +
+        (descricao ? ` Como foi adicionado: ${descricao}` : ""));
+      fichaAberta.dados.itens_json = JSON.stringify(a); retornoModalItens = false;
+      agendarAutosave(); renderConteudo();
+    });
+    return; }
   if (alvo("[data-novo-item]")) { coletarFormFicha(); return modalNovoItem(fichaAberta); }
   if (el = alvo("[data-comprar-item-modal]")) { coletarFormFicha();
     const [idx, pago] = el.dataset.comprarItemModal.split(":");
@@ -3003,14 +3022,17 @@ document.addEventListener("click", async e => {
     const item = itensUsuario(fichaAberta)[parseInt(el.dataset.adicionarItemUsuario)];
     if (item) {
       const qtd = Math.max(1, parseInt(($("loja-qtd") || {}).value) || 1);
-      const a = itensLista(fichaAberta.dados);
-      a.push({ nome: item.nome, qtd, peso: item.peso || "", observacao: item.observacao || "",
-        origem: "Catálogo criado por você", pago: "", valor_pago: "",
-        fonte: item.fonte || "Meus conteúdos", data_aquisicao: new Date().toISOString().slice(0,10) });
-      fichaAberta.dados.itens_json = JSON.stringify(a);
-      registrarLog(fichaAberta, "equipamento", `Item adicionado: ${item.nome} × ${qtd} (Meus conteúdos).`);
-      agendarAutosave(); renderConteudo(); status(`“${item.nome}” entrou na mochila.`);
-      if (modalAberto()) modalAdicionarItem(fichaAberta);
+      modalDescricaoItem(fichaAberta, `${item.nome} × ${qtd}`, async descricao => {
+        const a = itensLista(fichaAberta.dados);
+        a.push({ nome: item.nome, qtd, peso: item.peso || "", observacao: item.observacao || "",
+          origem: "Catálogo criado por você", pago: "", valor_pago: "",
+          fonte: item.fonte || "Meus conteúdos", data_aquisicao: new Date().toISOString().slice(0,10) });
+        fichaAberta.dados.itens_json = JSON.stringify(a);
+        registrarLog(fichaAberta, "equipamento", `Item adicionado: ${item.nome} × ${qtd} (Meus conteúdos).`);
+        registrarDescricaoItem(fichaAberta, item.nome, descricao);
+        agendarAutosave(); renderConteudo(); status(`“${item.nome}” entrou na mochila.`);
+        if (retornoModalItens) setTimeout(() => modalAdicionarItem(fichaAberta), 0);
+      });
     }
     return; }
   if (el = alvo("[data-excluir-item-usuario]")) { coletarFormFicha();
@@ -3042,6 +3064,14 @@ document.addEventListener("click", async e => {
     agendarAutosave(); renderConteudo();
     if (modalAberto()) modalAdicionarMagia(fichaAberta, buscaMag);
     return; }
+  if (el = alvo("[data-conjurar-nivel]")) { coletarFormFicha(); return modalConjurar(fichaAberta, parseInt(el.dataset.conjurarNivel), false); }
+  if (alvo("[data-conjurar-pacto]")) { coletarFormFicha();
+    const pactoAtual = jsonSeguro(fichaAberta.dados.espacos_pacto_json, {});
+    return modalConjurar(fichaAberta, parseInt(pactoAtual.circulo) || 1, true); }
+  if (el = alvo("[data-conjurar-magia]")) {
+    conjurarMagia(fichaAberta, el.dataset.conjurarMagia, parseInt(el.dataset.conjurarEspaco), el.dataset.pactoConjuracao === "1");
+    return; }
+  if (alvo("[data-limpar-filtro-anotacoes]")) { filtroAnotacoes = { modo: "", data: "", de: "", ate: "" }; return renderConteudo(); }
   if (alvo("[data-nova-anotacao]")) { coletarFormFicha(); return modalAnotacao(fichaAberta); }
   if (el = alvo("[data-editar-anotacao]")) { coletarFormFicha(); return modalAnotacao(fichaAberta, el.dataset.editarAnotacao); }
   if (el = alvo("[data-excluir-anotacao]")) { coletarFormFicha();
@@ -3855,6 +3885,25 @@ function adicionarItemLoja(f, nome, qtd, pago, valorPago, origem, fonte) {
     data_aquisicao: new Date().toISOString().slice(0, 10) });
   f.dados.itens_json = JSON.stringify(itens);
 }
+
+function modalDescricaoItem(f, rotuloItem, aoConfirmar) {
+  // descricao opcional de como o item foi adicionado; pular nao bloqueia
+  abrirModal("Como esse item foi adicionado?",
+    `<p class="muted">${esc(rotuloItem)} — descreva se quiser (comprado de quem, achado onde, presente de quem). Opcional; vai para o item e para o log.</p>
+     <div class="campos"><label class="campo largo"><span>Descrição (opcional)</span>
+     <textarea name="descricao_adicao" rows="3" placeholder="Ex.: comprado na feira de Havenloft com o ouro do saque"></textarea></label></div>`,
+    async dados => { await aoConfirmar(String(dados.descricao_adicao || "").trim()); },
+    "Adicionar item");
+}
+function registrarDescricaoItem(f, nomeItem, descricao) {
+  if (!descricao) return;
+  const itens = itensLista(f.dados);
+  const alvoItem = [...itens].reverse().find(i => i.nome === nomeItem);
+  if (alvoItem) { alvoItem.descricao_adicao = descricao;
+    alvoItem.observacao = [alvoItem.observacao, descricao].filter(Boolean).join(" · ");
+    f.dados.itens_json = JSON.stringify(itens); }
+  registrarLog(f, "equipamento", `Como foi adicionado (${nomeItem}): ${descricao}`);
+}
 function comprarItemLoja(f, pagar, indice, qtdDireta) {
   const sel = $("loja-item"), qtdEl = $("loja-qtd");
   const idx = indice !== undefined ? indice : parseInt(sel && sel.value) || 0;
@@ -3866,29 +3915,41 @@ function comprarItemLoja(f, pagar, indice, qtdDireta) {
     abrirModal("Sem saldo para comprar", `<p>“${esc(nome)}” × ${qtd} custa <b>${String(total).replace(".", ",")} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
       <p class="muted">Você pode registrar o item sem pagar (fica marcado como não pago, com origem e data).</p>`,
       async () => {
-        adicionarItemLoja(f, nome, qtd, "nao", "", "Lojinha (registrado sem pagar, sem saldo)", fonteItem);
-        registrarLog(f, "compra", `Item registrado sem pagar por falta de saldo: ${nome} × ${qtd} (${total} PO).`);
-        agendarAutosave(); renderConteudo(); status(`“${nome}” registrado sem pagar.`);
-        if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
+        modalDescricaoItem(f, `${nome} × ${qtd} (sem pagar)`, async descricao => {
+          adicionarItemLoja(f, nome, qtd, "nao", "", "Lojinha (registrado sem pagar, sem saldo)", fonteItem);
+          registrarLog(f, "compra", `Item registrado sem pagar por falta de saldo: ${nome} × ${qtd} (${total} PO).`);
+          registrarDescricaoItem(f, nome, descricao);
+          agendarAutosave(); renderConteudo(); status(`“${nome}” registrado sem pagar.`);
+          if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
+        });
       }, "Registrar sem pagar");
     return;
   }
-  if (pagar) debitarPO(f.dados, total);
-  adicionarItemLoja(f, nome, qtd, pagar ? "sim" : "nao", pagar ? total : "", pagar ? "Lojinha (comprado)" : "Lojinha (adicionado sem pagar)", fonteItem);
-  registrarLog(f, "compra", pagar ? `Compra na lojinha: ${nome} × ${qtd} por ${total} PO.` : `Item adicionado sem pagar: ${nome} × ${qtd}.`);
-  agendarAutosave(); renderConteudo();
-  status(pagar ? `“${nome}” comprado por ${String(total).replace(".", ",")} PO.` : `“${nome}” adicionado sem pagar.`);
-  if (retornoModalItens && !$("hub-modal").classList.contains("hidden")) modalAdicionarItem(f);
+  modalDescricaoItem(f, `${nome} × ${qtd}${pagar ? ` por ${String(total).replace(".", ",")} PO` : " (sem pagar)"}`, async descricao => {
+    if (pagar) debitarPO(f.dados, total);
+    adicionarItemLoja(f, nome, qtd, pagar ? "sim" : "nao", pagar ? total : "", pagar ? "Lojinha (comprado)" : "Lojinha (adicionado sem pagar)", fonteItem);
+    registrarLog(f, "compra", pagar ? `Compra na lojinha: ${nome} × ${qtd} por ${total} PO.` : `Item adicionado sem pagar: ${nome} × ${qtd}.`);
+    registrarDescricaoItem(f, nome, descricao);
+    agendarAutosave(); renderConteudo();
+    status(pagar ? `“${nome}” comprado por ${String(total).replace(".", ",")} PO.` : `“${nome}” adicionado sem pagar.`);
+    if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
+  });
 }
 function comprarKit(f, indice) {
   const kit = KITS_INICIAIS[indice]; if (!kit) return;
   const aplicar = pago => {
-    kit.itens.forEach(nome => adicionarItemLoja(f, nome, 1, pago ? "sim" : "nao", "",
-      `Kit: ${kit.nome}${pago ? ` (comprado por ${kit.preco} PO)` : " (sem pagar)"}`, kit.fonte));
-    registrarLog(f, "compra", pago ? `Kit comprado: ${kit.nome} por ${kit.preco} PO (${kit.itens.length} itens).`
-      : `Kit registrado sem pagar: ${kit.nome} (${kit.itens.length} itens).`);
-    agendarAutosave(); renderConteudo(); status(`“${kit.nome}” entrou na mochila.`);
-    if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
+    modalDescricaoItem(f, `${kit.nome} (${kit.itens.length} itens)`, async descricao => {
+      kit.itens.forEach(nome => adicionarItemLoja(f, nome, 1, pago ? "sim" : "nao", "",
+        `Kit: ${kit.nome}${pago ? ` (comprado por ${kit.preco} PO)` : " (sem pagar)"}`, kit.fonte));
+      registrarLog(f, "compra", pago ? `Kit comprado: ${kit.nome} por ${kit.preco} PO (${kit.itens.length} itens).`
+        : `Kit registrado sem pagar: ${kit.nome} (${kit.itens.length} itens).`);
+      if (descricao) { const itens = itensLista(f.dados);
+        itens.slice(-kit.itens.length).forEach(i => { i.descricao_adicao = descricao; });
+        f.dados.itens_json = JSON.stringify(itens);
+        registrarLog(f, "equipamento", `Como foi adicionado (${kit.nome}): ${descricao}`); }
+      agendarAutosave(); renderConteudo(); status(`“${kit.nome}” entrou na mochila.`);
+      if (retornoModalItens) setTimeout(() => modalAdicionarItem(f), 0);
+    });
   };
   if (saldoPO(f.dados) < kit.preco) {
     abrirModal("Sem saldo para o kit", `<p>“${esc(kit.nome)}” custa <b>${kit.preco} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
@@ -4330,9 +4391,11 @@ function definirNivelPericia(d, p, nivel) {
   return n;
 }
 const bonusPericia = (d, p, prof) => {
+  // checkboxes somaveis de verdade: cada circulo marcado soma o seu
+  // valor, sem um desmarcar nem anular o outro (Prof. + Esp. + 1/2).
   const f = flagsPericia(d, p);
   return (f.prof ? prof : 0) + (f.esp ? prof : 0) +
-    (!f.prof && !f.esp && f.meio ? Math.floor(prof / 2) : 0);
+    (f.meio ? Math.floor(prof / 2) : 0);
 };
 function especializacoesEsperadas(f) {
   let total = 0; const fontes = [];
@@ -4516,8 +4579,10 @@ function aplicarEspacosAutomaticos(f) {
 
 // Antecedentes do Livro do Jogador 2024 (16). O catalogo local do Muse
 // so tinha 4 do SRD 5.2; os demais entram com atributos/pericias/
-// ferramenta/talento de origem conhecidos e equipamento resumido.
+// ferramenta/talento de origem conhecidos; equipamento item a item
+// do pacote do Livro do Jogador 2024, com fonte em cada item.
 // Equipamento: pacote do antecedente ou 50 PO no lugar dele.
+const PACOTES_ANTECEDENTE = {"Acólito": "Suprimentos de caligrafia|1,Livro de orações|1,Símbolo sagrado|1,Pergaminho (folha)|10,Manto|1", "Artesão": "Ferramenta de artesão (a escolhida)|1,Bolsa|2,Roupas de viajante|1", "Artista": "Instrumento musical (o escolhido)|1,Fantasia|2,Espelho|1,Perfume (frasco)|1,Roupas de viajante|1", "Camponês": "Foice|1,Ferramentas de carpinteiro|1,Panela de ferro|1,Pá|1,Roupas de viajante|1", "Charlatão": "Kit de falsificação|1,Fantasia|1,Roupas finas|1", "Criminoso": "Adaga|2,Ferramentas de ladrão|1,Pé de cabra|1,Bolsa|2,Roupas de viajante|1", "Eremita": "Cajado|1,Kit de herbalismo|1,Lamparina|1,Livro (filosofia)|1,Pergaminho (folha)|5,Roupas de viajante|1", "Escriba": "Suprimentos de caligrafia|1,Lamparina|1,Óleo (frasco)|3,Pergaminho (folha)|12,Roupas finas|1", "Guarda": "Lança|1,Besta leve|1,Virote|20,Conjunto de jogos (o escolhido)|1,Lanterna coberta|1,Algemas|1,Aljava|1,Roupas de viajante|1", "Guia": "Arco curto|1,Flecha|20,Ferramentas de cartógrafo|1,Saco de dormir|1,Tenda|1,Aljava|1,Roupas de viajante|1", "Marinheiro": "Adaga|1,Ferramentas de navegador|1,Corda (15 m)|1,Roupas de viajante|1", "Mercador": "Ferramentas de navegador|1,Bolsa|2,Roupas de viajante|1", "Nobre": "Conjunto de jogos (o escolhido)|1,Perfume (frasco)|1,Roupas finas|1", "Sábio": "Cajado|1,Suprimentos de caligrafia|1,Livro (história)|1,Pergaminho (folha)|8,Manto|1", "Soldado": "Lança|1,Arco curto|1,Flecha|20,Conjunto de jogos (o escolhido)|1,Kit de curandeiro|1,Aljava|1,Roupas de viajante|1", "Andarilho": "Adaga|2,Ferramentas de ladrão|1,Conjunto de jogos|1,Saco de dormir|1,Bolsa|2,Roupas de viajante|1"};
 const ANTECEDENTES_CATALOGO = [
   ["Acólito", ["inteligencia","sabedoria","carisma"], ["Intuição","Religião"], "Suprimentos de caligrafia", "Iniciado em Magia", "Suprimentos de caligrafia, livro de orações, símbolo sagrado, pergaminhos, manto, 8 PO"],
   ["Artesão", ["forca","destreza","inteligencia"], ["Investigação","Persuasão"], "Uma ferramenta de artesão", "Artesão", "Ferramenta de artesão, 2 bolsas, roupas de viajante, 32 PO"],
@@ -4553,8 +4618,12 @@ const ANTECEDENTES_CATALOGO = [
   const talentoEscolhas = talento === "Artesão" || talento === "Músico" || talento === "Habilidoso" ? 3 : 1;
   const partesEquip = equipamento.split(",").map(x => x.trim()).filter(Boolean);
   const poParte = partesEquip.find(x => /^\d+ PO$/i.test(x));
-  const equipamentoItens = partesEquip.filter(x => x !== poParte);
   const equipamentoPO = poParte ? parseInt(poParte) : 0;
+  // pacote item a item do Livro do Jogador 2024: nome, quantidade e
+  // fonte em cada item (fontes permitidas filtram item a item)
+  const equipamentoItens = (PACOTES_ANTECEDENTE[nome] || "").split(",").filter(Boolean)
+    .map(parte => { const [nomeItem, qtd] = parte.split("|");
+      return { nome: nomeItem.trim(), qtd: parseInt(qtd) || 1, fonte: FONTE_LIVRO_JOGADOR }; });
   return { nome, atributos, pericias, ferramenta, ferramentaOpcoes, talento,
     talentoOpcoes, talentoEscolhas, equipamento, equipamentoItens, equipamentoPO,
     fonte: FONTE_LIVRO_JOGADOR };
@@ -4612,8 +4681,8 @@ function modalAntecedente(f) {
     </div>
     <h4>Itens do pacote</h4>
     <div class="antecedente-escolhas">
-      ${a.equipamentoItens.map((item, i) => `<label class="antecedente-escolha">
-        <input type="checkbox" name="equip_item_${i}" checked><span>${esc(item)}</span></label>`).join("")}
+      ${a.equipamentoItens.filter(item => fontePermitida(f, item.fonte)).map(item => { const i = a.equipamentoItens.indexOf(item); return `<label class="antecedente-escolha">
+        <input type="checkbox" name="equip_item_${i}" checked><span><b>${item.qtd}×</b> ${esc(item.nome)}</span><span class="selo-fonte">${esc(item.fonte)}</span></label>`; }).join("")}
       ${a.equipamentoPO ? `<label class="antecedente-escolha">
         <input type="checkbox" name="equip_po" checked><span>${a.equipamentoPO} PO do pacote</span></label>` : ""}
     </div>
@@ -4716,12 +4785,13 @@ function aplicarAntecedente(f, a, dados) {
   let poAplicado = 0; const itensAplicados = [];
   if (dados.equipamento_modo === "pacote") {
     const itens = itensLista(d);
-    a.equipamentoItens.forEach((nomeItem, i) => {
+    a.equipamentoItens.forEach((itemPacote, i) => {
       if (dados["equip_item_" + i] === undefined) return;
-      itens.push({ nome: nomeItem, qtd: 1, peso: "", observacao: "",
-        origem: `Antecedente ${a.nome}`, origemAntecedente: true, pago: "nao",
-        valor_pago: "", fonte: a.fonte, data_aquisicao: new Date().toISOString().slice(0, 10) });
-      itensAplicados.push(nomeItem);
+      if (!fontePermitida(f, itemPacote.fonte)) return;
+      itens.push({ nome: itemPacote.nome, qtd: itemPacote.qtd, peso: "", observacao: "",
+        origem: `Antecedente ${a.nome} (pacote)`, origemAntecedente: true, pago: "nao",
+        valor_pago: "", fonte: itemPacote.fonte, data_aquisicao: new Date().toISOString().slice(0, 10) });
+      itensAplicados.push(`${itemPacote.qtd}× ${itemPacote.nome}`);
     });
     if (a.equipamentoPO && dados.equip_po !== undefined) {
       poAplicado = a.equipamentoPO;
@@ -4917,6 +4987,8 @@ function modalNovaMagia(f) {
     <label class="campo"><span>Escola</span><select name="escola">
       ${["Abjuração","Adivinhação","Conjuração","Encantamento","Evocação","Ilusão","Necromancia","Transmutação"].map(e => `<option>${e}</option>`).join("")}</select></label>
     <label class="campo largo"><span>Resumo</span><textarea name="resumo" rows="3" placeholder="O que ela faz, em palavras suas"></textarea></label>
+    <label class="campo check-campo"><span>Permite conjurar em nível superior<small>Magia de nível menor usando espaço de nível maior</small></span>
+      <input type="checkbox" name="permite_nivel_superior" checked></label>
     </div>
     <p class="muted">A magia entra no catálogo desta ficha com fonte “Meus conteúdos” e você volta para o adicionar.</p>`,
     async dados => {
@@ -4927,13 +4999,59 @@ function modalNovaMagia(f) {
           CATALOGO_MAGIAS.some(m => m.nome.toLowerCase() === nome.toLowerCase()))
         throw new Error("Já existe uma magia com esse nome no catálogo.");
       minhas.push({ nome, nivel: parseInt(dados.nivel) || 0, escola: dados.escola || "",
-        resumo: String(dados.resumo || "").trim(), fonte: "Meus conteúdos" });
+        resumo: String(dados.resumo || "").trim(), fonte: "Meus conteúdos",
+        permiteNivelSuperior: dados.permite_nivel_superior !== undefined });
       f.dados.magias_usuario_json = JSON.stringify(minhas);
       registrarLog(f, "magia", `Magia criada pelo usuário: ${nome} (fonte: Meus conteúdos).`);
       agendarAutosave(); renderConteudo();
       status(`Magia “${nome}” criada.`);
       setTimeout(() => modalAdicionarMagia(f, nome), 0);
     }, "Criar magia");
+}
+
+function permiteNivelSuperiorMagia(def) {
+  if (!def || !def.nivel) return false;
+  if (def.permiteNivelSuperior !== undefined) return !!def.permiteNivelSuperior;
+  return !MAGIAS_SEM_NIVEL_SUPERIOR.includes(def.nome);
+}
+function modalConjurar(f, nivelEspaco, pacto) {
+  if (!f) return;
+  coletarFormFicha();
+  const d = f.dados, catalogo = catalogoMagias(f);
+  const espacos = espacosLista(d);
+  const pactoAtual = jsonSeguro(d.espacos_pacto_json, {});
+  const total = pacto ? (parseInt(pactoAtual.qtd) || 0) : (parseInt(espacos[nivelEspaco-1].total) || 0);
+  const usados = pacto ? (parseInt(d.pacto_usados) || 0) : (parseInt(espacos[nivelEspaco-1].usados) || 0);
+  const disponiveis = Math.max(0, total - usados);
+  const elegiveis = magiasDaFicha(f).map(m => catalogo.find(x => x.nome === m.nome) || { nome: m.nome, nivel: null })
+    .filter(def => def.nivel === nivelEspaco ||
+      (def.nivel >= 1 && def.nivel < nivelEspaco && permiteNivelSuperiorMagia(def)))
+    .sort((a,b) => a.nivel - b.nivel || a.nome.localeCompare(b.nome));
+  abrirModal(`Conjurar com espaço de ${nivelEspaco}º nível${pacto ? " (pacto)" : ""}`,
+    `<p class="muted">Espaços de ${nivelEspaco}º nível: <b>${disponiveis} disponível(is)</b> de ${total} (${usados} usado(s)).${disponiveis ? "" : " <b>Sem espaço disponível neste nível.</b>"}</p>
+     <div class="modal-catalogo">${elegiveis.length ? elegiveis.map(def => `<div class="magia-item">
+       <div><b>${esc(def.nome)}</b>${def.fonte ? `<span class="selo-fonte">${esc(def.fonte)}</span>` : ""}
+       <small>${def.nivel}º nível${def.nivel < nivelEspaco ? ` · conjurada como ${nivelEspaco}º (nível superior)` : ""}${def.escola ? " · " + esc(def.escola) : ""}</small></div>
+       <span class="hub-acoes"><button type="button" class="btn btn-mini" data-conjurar-magia="${esc(def.nome)}" data-conjurar-espaco="${nivelEspaco}" data-pacto-conjuracao="${pacto ? 1 : 0}"${disponiveis ? "" : " disabled"}>Conjurar</button></span></div>`).join("")
+       : `<p class="muted">Nenhuma magia da ficha pode usar espaço de ${nivelEspaco}º nível. Adicione magias desse nível ou de níveis inferiores que permitam nível superior.</p>`}</div>`,
+    async () => {}, "Fechar");
+}
+function conjurarMagia(f, nome, nivelEspaco, pacto) {
+  const d = f.dados;
+  const espacos = espacosLista(d);
+  const pactoAtual = jsonSeguro(d.espacos_pacto_json, {});
+  const total = pacto ? (parseInt(pactoAtual.qtd) || 0) : (parseInt(espacos[nivelEspaco-1].total) || 0);
+  const usados = pacto ? (parseInt(d.pacto_usados) || 0) : (parseInt(espacos[nivelEspaco-1].usados) || 0);
+  if (usados >= total) { status(`Sem espaço de ${nivelEspaco}º nível disponível para conjurar ${nome}.`); return false; }
+  if (pacto) d.pacto_usados = usados + 1;
+  else { espacos[nivelEspaco-1].usados = usados + 1; d.espacos_json = JSON.stringify(espacos); }
+  const def = catalogoMagias(f).find(x => x.nome === nome);
+  const quando = new Date().toLocaleString("pt-BR");
+  registrarLog(f, "magia", `Magia conjurada: ${nome}${def && def.nivel < nivelEspaco ? ` (magia de ${def.nivel}º nível em espaço de ${nivelEspaco}º nível)` : ` com espaço de ${nivelEspaco}º nível`}${pacto ? " de pacto" : ""}, em ${quando}. Espaços restantes neste nível: ${total - usados - 1} de ${total}.`);
+  agendarAutosave(); renderConteudo();
+  status(`“${nome}” conjurada com espaço de ${nivelEspaco}º nível.`);
+  fecharModal();
+  return true;
 }
 function anotacoesLista(f) {
   const d = (f && f.dados) || {};
@@ -4947,10 +5065,43 @@ function salvarAnotacoes(f, lista) {
   f.dados.anotacoes_json = JSON.stringify(lista);
   f.dados.anotacoes = lista.map(a => (a.titulo ? a.titulo + ": " : "") + a.texto).join("\n\n");
 }
+let filtroAnotacoes = { modo: "", data: "", de: "", ate: "" };
+function anotacoesFiltradas(lista) {
+  const { modo, data, de, ate } = filtroAnotacoes;
+  if (!modo) return lista;
+  const agora = new Date(); const inicioDia = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  return lista.filter(a => {
+    const t = new Date(a.criadaEm).getTime(); if (isNaN(t)) return false;
+    if (modo === "hoje") return t >= inicioDia.getTime();
+    if (modo === "7dias") return t >= inicioDia.getTime() - 6 * 86400000;
+    if (modo === "mes") { const d = new Date(t); return d.getFullYear() === agora.getFullYear() && d.getMonth() === agora.getMonth(); }
+    if (modo === "data" && data) { const d = new Date(t);
+      return d.toISOString().slice(0,10) === data || d.toLocaleDateString("sv-SE") === data; }
+    if (modo === "periodo") {
+      if (de && t < new Date(de + "T00:00:00").getTime()) return false;
+      if (ate && t > new Date(ate + "T23:59:59").getTime()) return false;
+      return true;
+    }
+    return true;
+  });
+}
 function anotacoesHtml(f) {
-  const lista = anotacoesLista(f);
-  if (lista.length && !(f.dados || {}).anotacoes_json) salvarAnotacoes(f, lista); // migra o texto unico
-  return `<div class="anotacoes-lista">
+  const listaCompleta = anotacoesLista(f);
+  if (listaCompleta.length && !(f.dados || {}).anotacoes_json) salvarAnotacoes(f, listaCompleta); // migra o texto unico
+  const lista = anotacoesFiltradas(listaCompleta);
+  const sel = m => filtroAnotacoes.modo === m ? " selected" : "";
+  return `<div class="campos anotacoes-filtro">
+      <label class="campo"><span>Filtrar por data</span><select id="filtro-anotacoes-modo">
+        <option value=""${sel("")}>Todas</option><option value="hoje"${sel("hoje")}>Hoje</option>
+        <option value="7dias"${sel("7dias")}>Últimos 7 dias</option><option value="mes"${sel("mes")}>Este mês</option>
+        <option value="data"${sel("data")}>Data específica</option><option value="periodo"${sel("periodo")}>Período</option></select></label>
+      <label class="campo"><span>Data</span><input type="date" id="filtro-anotacoes-data" value="${esc(filtroAnotacoes.data)}"></label>
+      <label class="campo"><span>De</span><input type="date" id="filtro-anotacoes-de" value="${esc(filtroAnotacoes.de)}"></label>
+      <label class="campo"><span>Até</span><input type="date" id="filtro-anotacoes-ate" value="${esc(filtroAnotacoes.ate)}"></label>
+      <span class="hub-acoes"><button type="button" class="btn btn-mini" data-limpar-filtro-anotacoes>Limpar filtro</button></span>
+    </div>
+    <p class="muted">Mostrando ${lista.length} de ${listaCompleta.length} anotação(ões).</p>
+    <div class="anotacoes-lista">
       ${lista.length ? lista.map(a => `<article class="anotacao-item">
         <header><div><b>${esc(a.titulo || "Anotação")}</b>
         <div class="anotacao-quando">Criada em ${esc(new Date(a.criadaEm).toLocaleString("pt-BR"))}${a.editadaEm ? " · editada em " + esc(new Date(a.editadaEm).toLocaleString("pt-BR")) : ""}</div></div>
@@ -4959,7 +5110,7 @@ function anotacoesHtml(f) {
           <button type="button" class="btn btn-mini perigo" data-excluir-anotacao="${esc(a.id)}" aria-label="Excluir anotação ${esc(a.titulo || "")}">✕</button>
         </span></header>
         <p>${esc(a.texto)}</p></article>`).join("")
-        : '<p class="muted">Nenhuma anotação ainda.</p>'}
+        : `<p class="muted">${listaCompleta.length ? "Nenhuma anotação neste filtro de data." : "Nenhuma anotação ainda."}</p>`}
     </div>
     <div class="hub-acoes"><button type="button" class="btn" data-nova-anotacao>+ Nova anotação</button></div>`;
 }
