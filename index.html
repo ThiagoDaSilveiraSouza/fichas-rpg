@@ -837,6 +837,60 @@ button.ficha-hero-retrato:hover .retrato-editar,button.ficha-hero-retrato:focus-
 #corte-canvas:active{cursor:grabbing}
 .nivel-resumo{background:var(--hub-card);border:1px solid var(--hub-borda);border-radius:12px;padding:12px 14px;margin:10px 0;color:var(--hub-texto)}
 .nivel-resumo li{background:none;border:0;padding:2px 0}
+
+/* pilha 6 itens (01/01/2027): sidebar recolhida, campos faltando, numero
+   com menos/mais, talentos, fontes */
+.hub-rodape .ic{transition:transform .2s ease}
+body.sidebar-recolhida .ic-sidebar-alternar{transform:rotate(180deg)}
+body.sidebar-recolhida .hub-rodape button{min-height:44px}
+.campo{position:relative}
+.campo-faltando>span{color:var(--hub-ouro)}
+#app .campo-faltando input,#app .campo-faltando select,#app .campo-faltando textarea,
+#app input.campo-faltando,#app select.campo-faltando,#app textarea.campo-faltando{
+ border:2px dashed var(--hub-ouro);background:rgba(198,154,84,.08)}
+.selo-falta{display:inline-block;margin-left:8px;background:rgba(198,154,84,.18);
+ color:var(--hub-ouro);border:1px dashed var(--hub-ouro);border-radius:999px;
+ font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:1px 7px;vertical-align:1px}
+.atributo-cartao.campo-faltando{border:2px dashed var(--hub-ouro)}
+.pericias-lista.campo-faltando,.lista-estruturada.campo-faltando{outline:2px dashed var(--hub-ouro);outline-offset:4px;border-radius:12px}
+.numero-passo{display:flex;align-items:stretch;gap:0;width:100%;min-width:0}
+.numero-passo input{flex:1;min-width:0;text-align:center;border-radius:0!important}
+.numero-passo .passo-btn{flex:none;width:36px;min-height:44px;background:var(--hub-card);
+ color:var(--hub-ouro);border:1px solid var(--hub-borda);font:inherit;font-size:18px;
+ font-weight:800;cursor:pointer;box-shadow:none;padding:0}
+.numero-passo .passo-btn:first-child{border-radius:10px 0 0 10px;border-right:0}
+.numero-passo .passo-btn:last-child{border-radius:0 10px 10px 0;border-left:0}
+.numero-passo .passo-btn:hover{border-color:var(--hub-ouro);filter:none;transform:none;box-shadow:none}
+.numero-passo .passo-btn:active{background:rgba(198,154,84,.2)}
+.atributo-cartao .numero-passo{width:118px}
+.atributo-cartao .numero-passo input{width:auto;padding:6px 2px}
+.linha-item .numero-passo,.linha-ataque .numero-passo{flex:1;min-width:118px}
+.espaco-nivel .numero-passo{width:118px}
+.rolador-linha .numero-passo{width:132px}
+.guia-trilha{counter-reset:passo}
+.guia-trilha li button{display:flex;gap:10px;align-items:flex-start}
+.guia-trilha .passo-num{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
+ background:var(--hub-bg2);border:1px solid var(--hub-borda);color:var(--hub-sec);font-weight:800;font-size:12px}
+.guia-trilha li.passo-agora button{border:2px dashed var(--hub-ouro)}
+.guia-trilha li.passo-agora .passo-num{background:var(--hub-ouro);color:#171310;border-color:var(--hub-ouro)}
+.guia-trilha li.passo-feito .passo-num{background:rgba(101,185,135,.2);color:var(--hub-verde);border-color:var(--hub-verde)}
+.guia-detalhe{display:block;color:var(--hub-sec);font-size:12px;margin-top:2px;font-weight:500}
+.guia-proximo{margin:10px 0}
+.talentos-escolhidos{display:grid;gap:8px;margin-bottom:14px}
+.talento-escolhido{display:flex;gap:10px;align-items:flex-start;background:var(--hub-bg2);
+ border:1px solid var(--hub-borda);border-radius:12px;padding:10px 12px}
+.talento-escolhido>div{flex:1;min-width:0}
+.catalogo-talentos{max-height:420px;overflow-y:auto;display:grid;gap:8px;margin-top:10px;padding-right:2px}
+.talento-item{display:flex;gap:10px;align-items:flex-start;background:var(--hub-bg2);
+ border:1px solid var(--hub-borda);border-radius:12px;padding:10px 12px}
+.talento-item>div{flex:1;min-width:0}
+.talento-item small,.talento-escolhido small{display:block;color:var(--hub-sec);margin-top:2px}
+.selo-fonte{display:inline-block;background:rgba(106,157,216,.14);color:var(--hub-azul);
+ border:1px solid rgba(106,157,216,.45);border-radius:999px;font-size:11px;font-weight:700;padding:1px 8px;margin-left:6px}
+.aviso-regra{color:var(--hub-ouro)}
+.pericia-espec{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--hub-sec);cursor:pointer}
+.fontes-permitidas{display:grid;gap:8px}
+@media(max-width:600px){.numero-passo .passo-btn{width:34px}.atributo-cartao .numero-passo{width:112px}}
 </style></head><body>
 <header class="topo" id="topo-landing"><div class="logo">🎲</div><div><b>Fichas RPG</b><span>D&amp;D 5.5 · suas fichas, na sua conta</span></div>
 <nav id="nav-landing"><a href="#beneficios">Benefícios</a><a href="#como-funciona">Como funciona</a><button type="button" data-abrir-login>Entrar</button></nav></header>
@@ -907,8 +961,8 @@ button.ficha-hero-retrato:hover .retrato-editar,button.ficha-hero-retrato:focus-
     <button type="button" data-vista="arquivados"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg><span class="rotulo">Arquivados</span></button>
    </nav>
    <div class="hub-rodape">
-    <button type="button" id="alternar-sidebar"><span class="rotulo">Recolher menu</span></button>
-    <button type="button" id="sair"><span class="rotulo">Sair</span></button>
+    <button type="button" id="alternar-sidebar" title="Recolher menu" aria-label="Recolher menu"><svg class="ic ic-sidebar-alternar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg><span class="rotulo">Recolher menu</span></button>
+    <button type="button" id="sair" title="Sair" aria-label="Sair"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg><span class="rotulo">Sair</span></button>
    </div>
   </aside>
   <div class="hub-main">
@@ -932,4 +986,4 @@ button.ficha-hero-retrato:hover .retrato-editar,button.ficha-hero-retrato:focus-
  document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar();});
 })();
 </script>
-<script src="app.js?v=20270101-pilha7-v14"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>
+<script src="app.js?v=20270101-pilha6-v15"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=20270101-v2')</script></body></html>

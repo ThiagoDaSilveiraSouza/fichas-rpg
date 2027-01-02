@@ -10,12 +10,40 @@ const SISTEMAS_CATALOGO = [
   { id: "dnd55", nome: "D&D 5.5", sigla: "D&D", descricao: "Dungeons & Dragons, Livro do Jogador 2024" },
 ];
 const SISTEMAS = SISTEMAS_CATALOGO.map(s => s.nome);
-const ESPECIES_DND55 = ["Aasimar","Anão","Draconato","Elfo","Gnomo","Golias","Humano","Orc","Pequenino (Halfling)","Tiferino (Tiefling)"];
+// Fonte de cada conteúdo do catálogo: hoje Livro do Jogador; talentos de
+// outros livros mantêm a fonte real. A ficha escolhe fontes permitidas.
+const FONTE_LIVRO_JOGADOR = "Livro do Jogador";
+const FONTES_CONHECIDAS = [FONTE_LIVRO_JOGADOR, "Guia de Xanathar para Todas as Coisas",
+  "Caldeirão de Tasha para Tudo", "Meus conteúdos"];
+const ESPECIES_CATALOGO = [
+  { nome: "Aasimar", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Anão", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Draconato", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Elfo", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Gnomo", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Golias", deslocamento: 10.5, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Humano", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Orc", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Pequenino (Halfling)", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+  { nome: "Tiferino (Tiefling)", deslocamento: 9, fonte: FONTE_LIVRO_JOGADOR },
+];
+const ESPECIES_DND55 = ESPECIES_CATALOGO.map(e => e.nome);
+const especieCatalogo = nome => ESPECIES_CATALOGO.find(e => e.nome === nome) ||
+  ESPECIES_CATALOGO.find(e => nome && (e.nome.startsWith(nome) || nome.startsWith(e.nome.split(" ")[0])));
+const CLASSES_CATALOGO = ["Bárbaro","Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Guerreiro",
+  "Ladino","Mago","Monge","Paladino","Patrulheiro"].map(nome => ({ nome, fonte: FONTE_LIVRO_JOGADOR }));
+const fonteDaClasse = nome => (CLASSES_CATALOGO.find(c => c.nome === nome) || {}).fonte || FONTE_LIVRO_JOGADOR;
 const sistemaPorId = id => SISTEMAS_CATALOGO.find(s => s.id === id) || SISTEMAS_CATALOGO[0];
 const sistemaIdDe = v => { const c = SISTEMAS_CATALOGO.find(s => s.id === v || s.nome === v); return c ? c.id : "dnd55"; };
 const nomeSistema = v => sistemaPorId(sistemaIdDe(v)).nome;
-function opcoesEspecies(sel) {
-  const lista = sel && !ESPECIES_DND55.includes(sel) ? [sel, ...ESPECIES_DND55] : ESPECIES_DND55;
+function fontesPermitidasFicha(f) {
+  const cfg = f ? configFicha(f) : null;
+  return cfg && Array.isArray(cfg.fontesPermitidas) ? cfg.fontesPermitidas : [...FONTES_CONHECIDAS];
+}
+const fontePermitida = (f, fonte) => !f || fontesPermitidasFicha(f).includes(fonte || FONTE_LIVRO_JOGADOR);
+function opcoesEspecies(sel, f) {
+  const permitidas = ESPECIES_CATALOGO.filter(e => fontePermitida(f, e.fonte)).map(e => e.nome);
+  const lista = sel && !permitidas.includes(sel) ? [sel, ...permitidas] : permitidas;
   return `<option value="">Selecione a espécie</option>` + lista.map(e =>
     `<option value="${esc(e)}"${e === sel ? " selected" : ""}>${esc(e)}</option>`).join("");
 }
@@ -207,7 +235,11 @@ const fichasAtivas = () => estado.fichas.filter(f => !f.arquivada && (!f.jogoId 
 
 // ---------- catálogo de classes ----------
 let classesAtuais = CLASSES_FALLBACK;
-function opcoesClasses(sel) { return classesAtuais.map(c => `<option value="${esc(c)}"${c === sel ? " selected" : ""}>${esc(c)}</option>`).join(""); }
+function opcoesClasses(sel, f) {
+  const permitidas = classesAtuais.filter(c => fontePermitida(f, fonteDaClasse(c)));
+  const lista = sel && !permitidas.includes(sel) ? [sel, ...permitidas] : permitidas;
+  return lista.map(c => `<option value="${esc(c)}"${c === sel ? " selected" : ""}>${esc(c)}</option>`).join("");
+}
 async function carregarCatalogo(fichas) {
   classesAtuais = CLASSES_FALLBACK;
   if (DEMO || !fichas.length) return;
@@ -526,7 +558,10 @@ const modNum = v => Math.floor(((parseInt(v) || 10) - 10) / 2);
 const fmtMod = n => (n >= 0 ? "+" + n : String(n));
 function bonusProficiencia(f) {
   const d = f.dados || {};
-  return parseInt(d.bonus_proficiencia) || (2 + Math.floor(((f.nivel || 1) - 1) / 4));
+  const nivel = Math.min(20, Math.max(1, parseInt(d.nivel) || f.nivel || 1));
+  const manual = jsonSeguro(d.auto_manual_json, {});
+  if (manual.bonus_proficiencia && parseInt(d.bonus_proficiencia)) return parseInt(d.bonus_proficiencia);
+  return 2 + Math.floor((nivel - 1) / 4);
 }
 function macrosDaFicha(f) {
   try { const m = JSON.parse((f.dados || {}).macros || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; }
@@ -597,6 +632,14 @@ function coletarFormFicha() {
     if (cfg[k] !== v) { cfg[k] = v; cfgMudou = true; }
     delete fichaAberta.dados["cfg_" + k];
   });
+  const caixasFonte = form.querySelectorAll("[data-fonte-permitida]");
+  if (caixasFonte.length) {
+    const fontes = [...caixasFonte].filter(c => c.checked).map(c => c.dataset.fontePermitida);
+    if (JSON.stringify(cfg.fontesPermitidas || FONTES_CONHECIDAS) !== JSON.stringify(fontes)) {
+      cfg.fontesPermitidas = fontes; cfgMudou = true;
+    }
+    caixasFonte.forEach(c => delete fichaAberta.dados[c.name]);
+  }
   if (cfgMudou) fichaAberta.dados.config_json = JSON.stringify(cfg);
   const linhasClasse = form.querySelectorAll("[data-classe-linha]");
   if (linhasClasse.length) {
@@ -816,8 +859,8 @@ function abaJournal(j, fichas) {
 function abaCompendio() {
   return `<input type="search" id="busca-compendio" placeholder="Buscar magia…" aria-label="Buscar no compêndio">
   <div class="catalogo-magias lateral-catalogo" id="catalogo-compendio">
-    ${CATALOGO_MAGIAS.map(([nome, nivel, escola]) => `<div class="magia-item" data-magia-nome="${esc(nome.toLowerCase())}">
-      <span><b>${nome}</b> <small>${nivel === 0 ? "Truque" : nivel + "º nível"} · ${escola}</small></span></div>`).join("")}
+    ${CATALOGO_MAGIAS.map(m => `<div class="magia-item" data-magia-nome="${esc(m.nome.toLowerCase())}">
+      <span><b>${m.nome}</b> <small>${m.nivel === 0 ? "Truque" : m.nivel + "º nível"} · ${m.escola}</small><span class="selo-fonte">${esc(m.fonte)}</span></span></div>`).join("")}
   </div>
   <h3 class="lateral-h3">Classes</h3>
   <div class="macros">${classesAtuais.map(c => `<span class="selo">${esc(c)}</span>`).join("")}</div>
@@ -1075,12 +1118,15 @@ function modalNovaTabela(j) {
 // ---------- ficha (réplica da ficha do espaço Muse) ----------
 const ABAS = [["ficha","Ficha"],["magias","Magias"],["mochila","Mochila"],["notas","Notas"],["log","Log"],["config","Configurações"]];
 const COR_CLASSE = {"Bárbaro":"#b3543f","Bardo":"#c9862b","Bruxo":"#4f7a5e","Clérigo":"#c69a54","Druida":"#65b987","Feiticeiro":"#e07a5f","Guerreiro":"#8d6e63","Ladino":"#6a9dd8","Mago":"#4a6fa5","Monge":"#7fb5b5","Paladino":"#d4af37","Patrulheiro":"#5a9367"};
-const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]];
+const CATALOGO_MAGIAS = [["Luz",0,"Evocação"],["Prestidigitação",0,"Transmutação"],["Mão Mágica",0,"Conjuração"],["Raio de Fogo",0,"Evocação"],["Toque Gélido",0,"Necromancia"],["Orientação",0,"Adivinhação"],["Chama Sagrada",0,"Evocação"],["Zombaria Viciosa",0,"Encantamento"],["Curar Ferimentos",1,"Evocação"],["Mísseis Mágicos",1,"Evocação"],["Escudo Arcano",1,"Abjuração"],["Sono",1,"Encantamento"],["Detectar Magia",1,"Adivinhação"],["Palavra Curativa",1,"Evocação"],["Armadura de Mago",1,"Abjuração"],["Enfeitiçar Pessoa",1,"Encantamento"],["Passo Nebuloso",2,"Conjuração"],["Invisibilidade",2,"Ilusão"],["Arma Espiritual",2,"Evocação"],["Teia",2,"Conjuração"],["Sugestão",2,"Encantamento"],["Bola de Fogo",3,"Evocação"],["Relâmpago",3,"Evocação"],["Contramagia",3,"Abjuração"],["Dissipar Magia",3,"Abjuração"],["Voo",3,"Transmutação"],["Porta Dimensional",4,"Conjuração"],["Polimorfia",4,"Transmutação"],["Muralha de Fogo",4,"Evocação"],["Cone de Frio",5,"Evocação"],["Reviver os Mortos",5,"Necromancia"],["Teletransporte",7,"Conjuração"],["Desejo",9,"Conjuração"]].map(([nome,nivel,escola]) => ({ nome, nivel, escola, fonte: FONTE_LIVRO_JOGADOR }));
 const mod = v => { const m = Math.floor(((parseInt(v) || 10) - 10) / 2); return (m >= 0 ? "+" : "") + m; };
 const jsonSeguro = (v, padrao) => { try { const x = JSON.parse(v || ""); return x ?? padrao; } catch (e) { return padrao; } };
+let camposFaltandoAtual = new Set();
+const seloFalta = chave => camposFaltandoAtual.has(chave) ? `<span class="selo-falta">falta</span>` : "";
+const classeFalta = chave => camposFaltandoAtual.has(chave) ? " campo-faltando" : "";
 function campoFicha(d, chave, rotulo, tipo, extra) {
-  if (tipo === "textarea") return `<label class="campo largo"><span>${rotulo}</span><textarea name="${chave}" rows="4" ${extra || ""}>${esc(d[chave] || "")}</textarea></label>`;
-  return `<label class="campo"><span>${rotulo}</span><input name="${chave}" type="${tipo || "text"}" value="${esc(d[chave] ?? "")}" ${extra || ""}></label>`;
+  if (tipo === "textarea") return `<label class="campo largo${classeFalta(chave)}"><span>${rotulo}${seloFalta(chave)}</span><textarea name="${chave}" rows="4" ${extra || ""}>${esc(d[chave] || "")}</textarea></label>`;
+  return `<label class="campo${classeFalta(chave)}"><span>${rotulo}${seloFalta(chave)}</span><input name="${chave}" type="${tipo || "text"}" value="${esc(d[chave] ?? "")}" ${extra || ""}></label>`;
 }
 function ataquesLista(d) {
   const l = jsonSeguro(d.ataques_json, null);
@@ -1093,54 +1139,124 @@ const DADO_VIDA_CLASSE = {"Bárbaro":12,"Bardo":8,"Bruxo":8,"Clérigo":8,"Druida
 const CONJURADORES = ["Bardo","Bruxo","Clérigo","Druida","Feiticeiro","Mago","Paladino","Patrulheiro"];
 function itensGuiaFicha(f) {
   const d = f.dados || {}, classe = d.classe || f.classe || "";
+  const nivel = parseInt(d.nivel) || f.nivel || 1;
   const conjurador = CONJURADORES.includes(classe);
   const atributosOk = ATRIBUTOS.every(([k]) => d["atributo_" + k] !== undefined && d["atributo_" + k] !== "" && parseInt(d["atributo_" + k]) > 0);
+  const talentos = talentosFicha(f);
+  const periciasEsperadas = (LIMITE_PERICIAS_CLASSE[classe] || 0) +
+    talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.pericias) || 0), 0);
+  const especializacoesEsperadas = talentos.reduce((soma, t) => soma + Math.max(0, parseInt(t.especializacoes) || 0), 0);
+  const especializacoesMarcadas = PERICIAS.filter(p => d["especializacao_" + p] === "sim").length;
+  const especie = especieCatalogo(d.raca || f.raca || "");
   const itens = [
-    ["ficha","nome_personagem","Nome do personagem", !!String(d.nome_personagem || f.nome || "").trim()],
-    ["ficha","raca","Espécie", !!(d.raca || f.raca)],
-    ["ficha","classe","Classe", !!classe],
-    ["ficha","nivel","Nível", (parseInt(d.nivel) || f.nivel || 0) >= 1],
-    ["ficha","","Atributos definidos (os seis valores)", atributosOk],
-    ["ficha","","Pelo menos uma perícia proficiente marcada", PERICIAS.some(p => d["pericia_" + p] === "sim")],
-    ["ficha","pv_maximo","PV máximos definidos", parseInt(d.pv_maximo) > 0],
-    ["ficha","classe_armadura","Classe de armadura definida", parseInt(d.classe_armadura) > 0],
-    ["ficha","","Pelo menos um ataque cadastrado", ataquesLista(d).some(a => String(a.nome || "").trim())],
-    ["ficha","antecedente","Antecedente", !!d.antecedente],
-    ["ficha","retrato","Retrato do personagem (clique no quadro do retrato)", !!d.retrato],
-    ["mochila","","Equipamento ou item na mochila", itensLista(d).some(i => String(i.nome || "").trim()) || !!d.equipamentos || !!d.armas],
+    ["ficha","nome_personagem","Nome do personagem", !!String(d.nome_personagem || f.nome || "").trim(), "falta",
+      "Toca no campo Nome, em Identidade."],
+    ["ficha","classe","Classe", !!classe, "falta",
+      classe ? `${classe} · dado de vida d${DADO_VIDA_CLASSE[classe] || "?"} · fonte: ${fonteDaClasse(classe)}`
+        : "Escolhe a classe: ela define dado de vida, perícias e magia."],
+    ["ficha","raca","Espécie", !!(d.raca || f.raca), "falta",
+      especie ? `${especie.nome} · deslocamento ${String(especie.deslocamento).replace(".", ",")} m · fonte: ${especie.fonte}`
+        : "Escolhe a espécie: define o deslocamento."],
+    ["ficha","nivel","Nível", nivel >= 1, "falta", `Nível ${nivel}.`],
+    ["ficha","","Atributos distribuídos", atributosOk, "falta",
+      atributosOk ? ATRIBUTOS.map(([k, r]) => `${r.slice(0,3).toUpperCase()} ${d["atributo_" + k]}`).join(" · ")
+        : "Preenche os seis valores (conjunto padrão: 15, 14, 13, 12, 10, 8) ou usa rolagem/compra de pontos no bloco Atributos."],
+    ["ficha","","Perícias proficientes", PERICIAS.some(p => d["pericia_" + p] === "sim"), "falta",
+      periciasEsperadas ? `A classe ${classe} escolhe ${LIMITE_PERICIAS_CLASSE[classe] || 0}${talentos.some(t => t.pericias > 0) ? " e talentos concedem mais" : ""}; marcadas: ${periciasProficientes(d).length} de ${periciasEsperadas} esperadas (antecedente pode conceder extras).`
+        : "Marca as perícias proficientes no bloco Perícias."],
+    ["ficha","pv_maximo","PV máximos definidos", parseInt(d.pv_maximo) > 0, "falta",
+      "PV de nível 1: dado de vida máximo da classe + Constituição."],
+    ["ficha","classe_armadura","Classe de armadura definida", parseInt(d.classe_armadura) > 0, "falta",
+      "Sem armadura: 10 + Destreza. O app preenche sozinho e você pode ajustar."],
+    ["ficha","antecedente","Antecedente", !!d.antecedente, "falta",
+      "Anota o antecedente em Identidade (ele costuma dar perícias, ferramenta e talento de origem)."],
+    ["ficha","","Talento de origem", talentos.length > 0, "confere",
+      talentos.length ? talentos.map(t => t.nome).join(", ")
+        : "Escolhe um talento no bloco Talentos (dá para buscar e filtrar por categoria e fonte)."],
+    ["ficha","","Pelo menos um ataque cadastrado", ataquesLista(d).some(a => String(a.nome || "").trim()), "confere",
+      "Adiciona a arma principal para rolar acerto e dano com um toque."],
+    ["mochila","","Equipamento ou item na mochila",
+      itensLista(d).some(i => String(i.nome || "").trim()) || !!d.equipamentos || !!d.armas, "confere",
+      "Mochila vazia: anota o equipamento inicial ou compra na lojinha da aba Mochila."],
+    ["ficha","retrato","Retrato do personagem", !!d.retrato, "confere",
+      "Clique no quadro do retrato, no topo da ficha."],
   ];
-  if ((parseInt(d.nivel) || f.nivel || 1) >= 3) itens.push(["ficha","subclasse","Subclasse escolhida (nível 3+)", !!d.subclasse]);
+  if (especializacoesEsperadas > 0) itens.splice(6, 0,
+    ["ficha","","Especialização (bônus dobrado)", especializacoesMarcadas >= especializacoesEsperadas, "falta",
+     `Talentos concedem ${especializacoesEsperadas} especialização(ões); marcadas: ${especializacoesMarcadas}. Marca a caixa Esp. numa perícia proficiente.`]);
+  if (nivel >= 3) itens.push(["ficha","subclasse","Subclasse escolhida (nível 3+)", !!d.subclasse, "falta",
+    `Nível ${nivel}: já passou da hora de escolher a subclasse${classe ? " de " + classe : ""}.`]);
   if (conjurador) {
-    itens.push(["magias","","Espaços de magia definidos", espacosLista(d).some(e => parseInt(e.total) > 0)]);
-    itens.push(["magias","magias_preparadas","Magias preparadas/conhecidas", !!(d.magias_preparadas || d.magias_conhecidas || d.truques)]);
+    itens.push(["magias","","Espaços de magia definidos", espacosLista(d).some(e => parseInt(e.total) > 0), "falta",
+      "Passar de nível preenche a tabela da classe; ou anota manualmente na aba Magias."]);
+    itens.push(["magias","magias_preparadas","Magias preparadas/conhecidas",
+      !!(d.magias_preparadas || d.magias_conhecidas || d.truques), "falta",
+      "Classe conjuradora sem magia: adiciona do catálogo na aba Magias."]);
   }
-  itens.push(["notas","historia","História do personagem", !!d.historia]);
-  pendenciasConfig(f).forEach(p => itens.push([p.aba, p.campo, "⚠ " + p.texto, false]));
-  return itens.map(([aba,campoP,texto,ok]) => ({ aba, campo: campoP, texto, ok }));
+  itens.push(["notas","historia","História do personagem", !!d.historia, "confere",
+    "Conta de onde o personagem veio, na aba Notas."]);
+  pendenciasConfig(f).forEach(p => itens.push([p.aba, p.campo, "⚠ " + p.texto, false, "falta", "Ajuste conforme as Configurações da ficha."]));
+  return itens.map(([aba,campoP,texto,ok,severidade,detalhe]) => ({ aba, campo: campoP, texto, ok, severidade, detalhe }));
 }
 function pendenciasFicha(f) { return itensGuiaFicha(f).filter(i => !i.ok).map(i => [i.aba, i.campo, i.texto]); }
 const guiaRecolhido = new Set();
 function guiaHtml(f) {
   const itens = itensGuiaFicha(f), feitos = itens.filter(i => i.ok), pend = itens.filter(i => !i.ok);
-  const pct = itens.length ? Math.round(feitos.length / itens.length * 100) : 100;
-  const recolhido = guiaRecolhido.has(f.id) || pct === 100;
-  const li = i => `<li><button type="button" data-pendencia="${i.aba}:${i.campo}">${i.ok ? "✓ " : "○ "}${esc(i.texto)}</button></li>`;
+  const essenciais = itens.filter(i => i.severidade === "falta");
+  const pct = essenciais.length ? Math.round(essenciais.filter(i => i.ok).length / essenciais.length * 100) : 100;
+  const recolhido = guiaRecolhido.has(f.id) || !pend.length;
+  const agora = pend.find(i => i.severidade === "falta") || pend[0];
+  const li = (i, idx) => `<li class="${i.ok ? "passo-feito" : i === agora ? "passo-agora" : ""}">
+    <button type="button" data-pendencia="${i.aba}:${i.campo}">
+      <span class="passo-num">${i.ok ? "✓" : idx + 1}</span>
+      <span>${esc(i.texto)}${i.detalhe ? `<span class="guia-detalhe">${esc(i.detalhe)}</span>` : ""}</span>
+    </button></li>`;
   return `<aside class="doca-pendencias" id="guia-criacao" aria-label="Guia de criação da ficha">
     <div class="guia-topo"><h3>Guia de criação · ${pct}%</h3>
-      <span class="muted">${feitos.length} de ${itens.length} itens</span>
-      <button type="button" class="btn btn-mini" data-guia-alternar>${recolhido ? "Mostrar o que falta" : "Recolher guia"}</button></div>
+      <span class="muted">${feitos.length} de ${itens.length} itens${pend.length ? ` · faltam ${pend.length}` : ""}</span>
+      <button type="button" class="btn btn-mini" data-guia-alternar>${recolhido ? "Mostrar passos" : "Recolher guia"}</button></div>
     <div class="guia-progresso" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
-    ${recolhido ? (pct === 100 ? '<p class="muted">Ficha completa ✓ O guia volta se algo ficar pendente.</p>' : "")
-      : `${pend.length ? `<p class="muted">Falta preencher (clique para ir ao campo):</p><ul>${pend.map(li).join("")}</ul>` : ""}
-         ${feitos.length ? `<details class="guia-feitos"><summary>Já preenchido (${feitos.length})</summary><ul>${feitos.map(li).join("")}</ul></details>` : ""}`}
+    ${!pend.length ? '<p class="muted">Ficha completa ✓ O guia volta se algo ficar pendente.</p>'
+      : recolhido ? ""
+      : `${agora ? `<div class="guia-proximo"><button type="button" class="btn-primario" data-pendencia="${agora.aba}:${agora.campo}">Próximo passo: ${esc(agora.texto)} →</button></div>` : ""}
+         <p class="muted">Passos para finalizar a ficha (campo com borda dourada tracejada e selo “falta” é o que ainda falta preencher; clique num passo para ir ao campo):</p>
+         <ul class="guia-trilha">${itens.map(li).join("")}</ul>`}
   </aside>`;
+}
+function atualizarDestaquesFaltando() {
+  if (!fichaAberta) return;
+  const pend = itensGuiaFicha(fichaAberta).filter(i => !i.ok);
+  camposFaltandoAtual = new Set(pend.map(i => i.campo).filter(Boolean));
+  document.querySelectorAll("#form-ficha [name]").forEach(el => {
+    const falta = camposFaltandoAtual.has(el.name);
+    el.classList.toggle("campo-faltando", falta);
+    const rotulo = el.closest(".campo");
+    if (rotulo) {
+      rotulo.classList.toggle("campo-faltando", falta);
+      const selo = rotulo.querySelector(".selo-falta");
+      if (falta && !selo) {
+        const span = rotulo.querySelector("span");
+        if (span) span.insertAdjacentHTML("beforeend", `<span class="selo-falta">falta</span>`);
+      } else if (!falta && selo) selo.remove();
+    }
+  });
+  document.querySelectorAll("[data-atributo]").forEach(inp => {
+    const cartao = inp.closest(".atributo-cartao");
+    if (cartao) cartao.classList.toggle("campo-faltando", inp.value === "" || !(parseInt(inp.value) > 0));
+  });
+  const listaPericias = document.querySelector(".pericias-lista");
+  if (listaPericias) listaPericias.classList.toggle("campo-faltando",
+    !PERICIAS.some(p => (fichaAberta.dados || {})["pericia_" + p] === "sim"));
 }
 function atualizarGuia() {
   const el = $("guia-criacao");
   if (el && fichaAberta) { const tmp = document.createElement("div"); tmp.innerHTML = guiaHtml(fichaAberta); el.replaceWith(tmp.firstElementChild); }
+  atualizarDestaquesFaltando();
 }
 function painel(titulo, corpo, classe) { return `<section class="ficha-painel ${classe||""}"><h3>${titulo}</h3>${corpo}</section>`; }
 function telaFicha(f) {
+  aplicarCombateAutomatico(f);
+  camposFaltandoAtual = new Set(itensGuiaFicha(f).filter(i => !i.ok).map(i => i.campo).filter(Boolean));
   const d = f.dados || {};
   const j = jogoPorId(f.jogoId);
   const classe = d.classe || f.classe || "";
@@ -1155,37 +1271,39 @@ function telaFicha(f) {
   const abaFichaHtml = `<div class="ficha-colunas">
     <div class="ficha-coluna ficha-coluna-atributos">
     ${painel("Atributos", `<div class="atributos-lista">
-      ${ATRIBUTOS.map(([k,rotulo])=>{const v=d["atributo_"+k]??10;const salva=d["salvaguarda_"+k]==="sim";
-        return `<div class="atributo-cartao">
+      ${ATRIBUTOS.map(([k,rotulo])=>{const v=d["atributo_"+k]??"";const salva=d["salvaguarda_"+k]==="sim";
+        return `<div class="atributo-cartao${v===""||!(parseInt(v)>0)?" campo-faltando":""}">
         <span class="atributo-nome">${rotulo}</span>
         <button type="button" class="atributo-mod" id="mod-${k}" data-macro-rolar="1d20${fmtMod(modNum(v))}"
           data-macro-rotulo="${esc(f.nome+" · "+rotulo)}" data-jogo-rolagem="${esc(f.jogoId)}"
-          title="Rolar teste de ${rotulo}">${mod(v)}</button>
+          title="Rolar teste de ${rotulo}">${mod(v||10)}</button>
         <input name="atributo_${k}" type="number" min="1" max="30" value="${esc(v)}" data-atributo="${k}" aria-label="Valor de ${rotulo}">
         <span class="salvaguarda"><label title="Proficiente na salvaguarda de ${rotulo}"><input type="checkbox" name="salvaguarda_${k}"${salva?" checked":""}></label>
           <span>Resistência</span><button type="button" class="pericia-total" id="salva-${k}"
             data-macro-rolar="1d20${fmtMod(modNum(v)+(salva?prof:0))}" data-macro-rotulo="${esc(f.nome+" · Resistência "+rotulo)}"
             data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar resistência de ${rotulo}">${fmtMod(modNum(v)+(salva?prof:0))}</button></span></div>`;}).join("")}</div>
       <div class="ficha-resumo-linha"><span>Bônus de proficiência</span><b>${fmtMod(prof)}</b></div>
-      <div class="ficha-resumo-linha"><span>Percepção passiva</span><b id="percepcao-passiva">${10+modNum(d.atributo_sabedoria)+(d["pericia_Perceção"]==="sim"?prof:0)}</b></div>
+      <div class="ficha-resumo-linha"><span>Percepção passiva</span><b id="percepcao-passiva">${esc(d.percepcao_passiva ?? (10+modNum(d.atributo_sabedoria)+(d["pericia_Perceção"]==="sim"?prof*(d["especializacao_Perceção"]==="sim"?2:1):0)))}</b></div>
       ${metodoAtributosHtml(f)}`)}
     </div>
     <div class="ficha-coluna">
-    ${painel("Perícias", `<div class="pericias-lista">
+    ${painel("Perícias", `<div class="pericias-lista${PERICIAS.some(p=>d["pericia_"+p]==="sim")?"":" campo-faltando"}">
       ${PERICIAS.map(p=>{const proficiente=d["pericia_"+p]==="sim";const atr=PERICIA_ATRIBUTO[p];
-        const total=modNum(d["atributo_"+atr])+(proficiente?prof:0);
+        const especializacao=d["especializacao_"+p]==="sim";
+        const total=modNum(d["atributo_"+atr])+(proficiente?prof*(especializacao?2:1):0);
         return `<div class="pericia-linha">
         <label class="pericia-check" title="Proficiente em ${p}"><input type="checkbox" name="pericia_${esc(p)}"${proficiente?" checked":""}></label>
         <span>${p} <small>(${atr.slice(0,3).toUpperCase()})</small></span>
+        <label class="pericia-espec" title="Especialização em ${p} (bônus de proficiência dobrado)"><input type="checkbox" name="especializacao_${esc(p)}"${especializacao?" checked":""}>Esp.</label>
         <button type="button" class="pericia-total" data-pericia-total="${esc(p)}" data-macro-rolar="1d20${fmtMod(total)}"
           data-macro-rotulo="${esc(f.nome+" · "+p)}" data-jogo-rolagem="${esc(f.jogoId)}" title="Rolar ${p}">${fmtMod(total)}</button></div>`;}).join("")}
-      </div><p class="muted">Bolinha cheia = proficiente. Toque no número para rolar a perícia.</p>${avisoPericiasHtml(f)}`)}
-    ${painel("Talentos", `<div class="campos">${campoFicha(d,"talentos","Talentos","textarea")}</div>`)}
+      </div><p class="muted">Bolinha cheia = proficiente; Esp. = especialização (bônus dobrado). Toque no número para rolar a perícia.</p>${avisoPericiasHtml(f)}`)}
+    ${painel("Talentos", talentosHtml(f))}
     </div>
     <div class="ficha-coluna">
     ${painel("Identidade", `<div class="campos">
-      ${campoFicha(d,"nome_personagem","Nome")}<label class="campo"><span>Espécie</span><select name="raca">${opcoesEspecies(d.raca || f.raca || "")}</select></label>
-      <label class="campo"><span>Classe</span><select name="classe">${opcoesClasses(classe)}</select></label>
+      ${campoFicha(d,"nome_personagem","Nome")}<label class="campo${classeFalta("raca")}"><span>Espécie${seloFalta("raca")}</span><select name="raca">${opcoesEspecies(d.raca || f.raca || "", f)}</select></label>
+      <label class="campo${classeFalta("classe")}"><span>Classe${seloFalta("classe")}</span><select name="classe">${opcoesClasses(classe, f)}</select></label>
       ${campoFicha(d,"subclasse","Subclasse")}${campoFicha(d,"nivel","Nível","number",'min="1" max="20"')}
       ${campoFicha(d,"antecedente","Antecedente")}${campoFicha(d,"alinhamento","Alinhamento")}
       ${campoFicha(d,"experiencia","Pontos de experiência","number")}${campoFicha(d,"retrato","Retrato (URL da imagem)")}
@@ -1193,12 +1311,14 @@ function telaFicha(f) {
     ${painel("Combate", `<div class="campos">
       ${campoFicha(d,"classe_armadura","Classe de armadura","number")}${campoFicha(d,"iniciativa","Iniciativa","number")}
       ${campoFicha(d,"deslocamento","Deslocamento")}${campoFicha(d,"bonus_proficiencia","Bônus de proficiência","number")}
+      ${campoFicha(d,"percepcao_passiva","Percepção passiva","number")}
       ${campoFicha(d,"pv_atual","PV atuais","number")}${campoFicha(d,"pv_maximo","PV máximos","number")}${campoFicha(d,"pv_temporario","PV temporários","number")}
       ${campoFicha(d,"dado_vida","Dado de vida (ex.: 5d8)")}${campoFicha(d,"dados_vida_usados","Dados de vida usados","number")}
       <label class="campo"><span>Testes contra a morte — sucessos</span><input name="morte_sucessos" type="number" min="0" max="3" value="${esc(d.morte_sucessos??0)}"></label>
       <label class="campo"><span>Testes contra a morte — falhas</span><input name="morte_falhas" type="number" min="0" max="3" value="${esc(d.morte_falhas??0)}"></label>
       ${campoFicha(d,"condicoes","Condições atuais","textarea")}
-      ${campoFicha(d,"resistencias","Resistências e imunidades","textarea")}</div>`)}
+      ${campoFicha(d,"resistencias","Resistências e imunidades","textarea")}</div>
+      <p class="muted">CA, iniciativa, deslocamento, proficiência, percepção passiva, dado de vida e magia preenchem sozinhos quando vazios e acompanham o pré-requisito. Se você digitar um valor, ele manda; apagar o campo volta ao automático.</p>`)}
     ${painel("Ataques", `<div class="lista-estruturada" id="lista-ataques">
       ${ataques.map((a,i)=>`<div class="linha-ataque">
         <input data-ataque="${i}:nome" value="${esc(a.nome||"")}" placeholder="Nome" aria-label="Nome do ataque">
@@ -1235,9 +1355,9 @@ function telaFicha(f) {
       ${campoFicha(d,"magias_conhecidas","Magias conhecidas","textarea")}
       ${campoFicha(d,"magias_preparadas","Magias preparadas","textarea")}</div>`)}
     ${painel("Catálogo de magias", `<input type="search" id="busca-magia" placeholder="Buscar magia do catálogo…" aria-label="Buscar magia">
-      <div class="catalogo-magias" id="catalogo-magias">${CATALOGO_MAGIAS.map(([nome,nivel,escola])=>
-        `<div class="magia-item" data-magia-nome="${esc(nome.toLowerCase())}"><span><b>${nome}</b> <small>${nivel===0?"Truque":nivel+"º nível"} · ${escola}</small></span>
-        <button type="button" class="btn btn-mini" data-adicionar-magia="${esc(nome)}">+ Preparar</button></div>`).join("")}</div>
+      <div class="catalogo-magias" id="catalogo-magias">${CATALOGO_MAGIAS.filter(m=>fontePermitida(f,m.fonte)).map(m=>
+        `<div class="magia-item" data-magia-nome="${esc(m.nome.toLowerCase())}"><span><b>${m.nome}</b> <small>${m.nivel===0?"Truque":m.nivel+"º nível"} · ${m.escola}</small><span class="selo-fonte">${esc(m.fonte)}</span></span>
+        <button type="button" class="btn btn-mini" data-adicionar-magia="${esc(m.nome)}">+ Preparar</button></div>`).join("")}</div>
       <p class="muted">Catálogo resumido embutido (nome/nível/escola). O catálogo completo do espaço (489 magias) não veio para o HUB ainda.</p>`)}
   </div>`;
   const abaMochila = `<div class="ficha-grade">
@@ -1255,7 +1375,8 @@ function telaFicha(f) {
         <input data-item="${i}:origem" value="${esc(it.origem||"")}" placeholder="Origem (onde conseguiu)" aria-label="Origem do item">
         <select data-item="${i}:pago" aria-label="Foi pago?"><option value=""${!it.pago?" selected":""}>Pago?</option><option value="sim"${it.pago==="sim"?" selected":""}>Pago</option><option value="nao"${it.pago==="nao"?" selected":""}>Não pago</option></select>
         <input data-item="${i}:valor_pago" type="number" step="0.01" min="0" value="${esc(it.valor_pago??"")}" placeholder="Valor pago (PO)" aria-label="Valor pago em PO">
-        <input data-item="${i}:data_aquisicao" type="date" value="${esc(it.data_aquisicao||"")}" aria-label="Data de aquisição" title="Data de aquisição"></div>`).join("") || '<p class="muted">Mochila vazia.</p>'}
+        <input data-item="${i}:data_aquisicao" type="date" value="${esc(it.data_aquisicao||"")}" aria-label="Data de aquisição" title="Data de aquisição">
+        <input data-item="${i}:fonte" value="${esc(it.fonte||"")}" placeholder="Fonte (ex.: Livro do Jogador)" aria-label="Fonte do item"></div>`).join("") || '<p class="muted">Mochila vazia.</p>'}
       </div><button type="button" class="btn btn-mini" data-adicionar-item>+ Adicionar item</button>
       <p class="muted">Peso dos itens: <b>${pesoTotal.toFixed(1).replace(".",",")}</b></p>`)}
     ${painel("Lojinha e equipamento inicial", lojinhaHtml(f))}
@@ -1292,10 +1413,10 @@ function telaFicha(f) {
       <b id="faixa-pv">${pvA}/${pvM||"—"}${parseInt(d.pv_temporario)?` (+${d.pv_temporario})`:""}</b>
       <button type="button" class="btn btn-mini" data-pv-delta="1" aria-label="Recuperar 1 PV">+</button>
       <span class="pv-barra faixa-barra"><span style="width:${pvPct}%"></span></span></div>
-    <div class="faixa-stat"><span>CA</span><b>${esc(d.classe_armadura||"—")}</b></div>
-    <button type="button" class="faixa-stat faixa-rolar" data-macro-rolar="1d20${fmtMod(parseInt(d.iniciativa)||modNum(d.atributo_destreza))}" data-macro-rotulo="${esc(f.nome+" · Iniciativa")}" data-jogo-rolagem="${esc(f.jogoId)}"><span>Iniciativa 🎲</span><b>${fmtMod(parseInt(d.iniciativa)||modNum(d.atributo_destreza))}</b></button>
-    <div class="faixa-stat"><span>Deslocamento</span><b>${esc(d.deslocamento||"—")}</b></div>
-    <div class="faixa-stat"><span>Proficiência</span><b>${fmtMod(prof)}</b></div>
+    <div class="faixa-stat"><span>CA</span><b id="faixa-ca">${esc(d.classe_armadura||"—")}</b></div>
+    <button type="button" class="faixa-stat faixa-rolar" id="faixa-iniciativa" data-macro-rolar="1d20${fmtMod(d.iniciativa===""||d.iniciativa===undefined?modNum(d.atributo_destreza):parseInt(d.iniciativa)||0)}" data-macro-rotulo="${esc(f.nome+" · Iniciativa")}" data-jogo-rolagem="${esc(f.jogoId)}"><span>Iniciativa 🎲</span><b>${fmtMod(d.iniciativa===""||d.iniciativa===undefined?modNum(d.atributo_destreza):parseInt(d.iniciativa)||0)}</b></button>
+    <div class="faixa-stat"><span>Deslocamento</span><b id="faixa-deslocamento">${esc(d.deslocamento||"—")}</b></div>
+    <div class="faixa-stat"><span>Proficiência</span><b id="faixa-proficiencia">${fmtMod(prof)}</b></div>
     <button type="button" class="faixa-stat faixa-rolar ${d.inspiracao==="sim"?"inspirado":""}" data-alternar-inspiracao aria-pressed="${d.inspiracao==="sim"}"><span>Inspiração</span><b>${d.inspiracao==="sim"?"★":"☆"}</b></button>
     ${seletorModoRolagem()}
     <button type="button" class="btn btn-mini" data-descanso-curto>Descanso curto</button>
@@ -1308,6 +1429,23 @@ function telaFicha(f) {
   ${painelRolador(f.jogoId)}
   ${guiaHtml(f)}
   <p class="muted">Autosave ligado: alterações gravam sozinhas ${DEMO?"neste navegador (demo)":"na planilha da ficha, na sua conta Google"}.</p>`;
+}
+function melhorarInputsNumero(raiz) {
+  (raiz || document).querySelectorAll('input[type="number"]').forEach(inp => {
+    if (inp.closest(".numero-passo") || inp.disabled || inp.readOnly) return;
+    const envolucro = document.createElement("span");
+    envolucro.className = "numero-passo";
+    inp.parentNode.insertBefore(envolucro, inp);
+    const menos = document.createElement("button");
+    menos.type = "button"; menos.className = "passo-btn"; menos.textContent = "−";
+    menos.dataset.passoNumero = "-1"; menos.setAttribute("aria-label", "Diminuir");
+    menos.title = "Diminuir";
+    const mais = document.createElement("button");
+    mais.type = "button"; mais.className = "passo-btn"; mais.textContent = "+";
+    mais.dataset.passoNumero = "1"; mais.setAttribute("aria-label", "Aumentar");
+    mais.title = "Aumentar";
+    envolucro.appendChild(menos); envolucro.appendChild(inp); envolucro.appendChild(mais);
+  });
 }
 function renderConteudo(manterFocoBusca) {
   const c = $("hub-conteudo"); if (!c) return;
@@ -1324,6 +1462,7 @@ function renderConteudo(manterFocoBusca) {
   const arq = $("importar-arquivo"); if (arq) arq.onchange = () => importarArquivo(arq.files[0]);
   const salvar = $("salvar-ficha"); if (salvar) salvar.onclick = salvarFichaAberta;
   ligarAutosave();
+  melhorarInputsNumero(c);
   document.querySelectorAll("[data-atributo]").forEach(inp => inp.oninput = () => { $("mod-" + inp.dataset.atributo).textContent = mod(inp.value); });
   atualizarSelecao();
   sincronizarRota();
@@ -1413,6 +1552,7 @@ function abrirModal(titulo, corpo, aoEnviar, rotuloEnviar, opcoes) {
       <button type="button" class="btn" data-fechar-modal data-cancelar-modal>Cancelar</button>
       <button type="submit" class="btn-primario${opcoes.classeEnviar ? " " + opcoes.classeEnviar : ""}">${rotuloEnviar || "Salvar"}</button></div></form></div>`;
   fundo.classList.remove("hidden");
+  melhorarInputsNumero(fundo);
   fundo.querySelectorAll("[data-fechar-modal]").forEach(b => b.onclick = fecharModal);
   fundo.onclick = e => { if (e.target === fundo) fecharModal(); };
   const form = $("hub-modal-form");
@@ -1575,7 +1715,7 @@ async function criarFichaRegistro(dados, dadosExtra, silencioso) {
   if (cfgNova.equipamentoInicial === "kit" && !valores.itens_json) {
     const kit = KITS_INICIAIS[0];
     valores.itens_json = JSON.stringify(kit.itens.map(nome => ({ nome, qtd: 1, peso: "", observacao: "",
-      origem: `Kit inicial: ${kit.nome}`, pago: "nao", valor_pago: "", data_aquisicao: new Date().toISOString().slice(0,10) })));
+      origem: `Kit inicial: ${kit.nome}`, pago: "nao", valor_pago: "", fonte: kit.fonte || FONTE_LIVRO_JOGADOR, data_aquisicao: new Date().toISOString().slice(0,10) })));
     logNovo.unshift({ em: new Date().toISOString(), tipo: "equipamento", texto: `Kit inicial recebido: ${kit.nome} (${kit.itens.length} itens, sem pagamento).` });
   }
   if (cfgNova.equipamentoInicial === "ouro" && !valores.moeda_po) {
@@ -1748,22 +1888,31 @@ function ligarAutosave() {
       document.querySelectorAll(".magia-item").forEach(m => m.style.display = m.dataset.magiaNome.includes(q) ? "" : "none");
       return;
     }
+    if (e.target.id === "busca-talento" || e.target.id === "filtro-categoria-talento") {
+      filtrarCatalogoTalentos(); return;
+    }
     if (e.target.dataset && e.target.dataset.cfg) return; // config trata no change (log + re-render)
-    coletarFormFicha(); atualizarDerivados(); atualizarGuia(); agendarAutosave();
+    coletarFormFicha();
+    if (CAMPOS_AUTOMATICOS.includes(e.target.name)) marcarCampoManual(fichaAberta, e.target.name, e.target.value);
+    aplicarCombateAutomatico(fichaAberta);
+    atualizarDerivados(); atualizarGuia(); agendarAutosave();
   });
   form.addEventListener("change", e => {
     const cfgAntes = fichaAberta ? JSON.stringify(configFicha(fichaAberta)) : "";
     coletarFormFicha();
-    if (fichaAberta && e.target.dataset && e.target.dataset.cfg) {
+    if (fichaAberta && e.target.dataset && (e.target.dataset.cfg || e.target.dataset.fontePermitida)) {
       const cfgDepois = configFicha(fichaAberta);
       if (JSON.stringify(cfgDepois) !== cfgAntes) {
         registrarLog(fichaAberta, "configuracao",
-          `Configuração alterada: atributos=${cfgDepois.metodoAtributos}, limite de perícias=${cfgDepois.limitePericias ? "ligado" : "desligado"}, PV inicial=${cfgDepois.pvInicial}, equipamento=${cfgDepois.equipamentoInicial}, descanso curto=${cfgDepois.descansoCurtoModo}.`);
+          `Configuração alterada: atributos=${cfgDepois.metodoAtributos}, limite de perícias=${cfgDepois.limitePericias ? "ligado" : "desligado"}, PV inicial=${cfgDepois.pvInicial}, equipamento=${cfgDepois.equipamentoInicial}, descanso curto=${cfgDepois.descansoCurtoModo}, fontes permitidas=${fontesPermitidasFicha(fichaAberta).join(", ") || "nenhuma"}.`);
         const pend = pendenciasConfig(fichaAberta);
         if (pend.length) status("Configuração salva. Corrigir: " + pend.map(p => p.texto).join(" "));
         renderConteudo(); agendarAutosave(); return;
       }
     }
+    // manual so no input: o change apos o preenchimento automatico nao
+    // pode congelar o campo como se o usuario tivesse digitado
+    aplicarCombateAutomatico(fichaAberta);
     atualizarDerivados(); atualizarGuia(); agendarAutosave();
   });
 }
@@ -1776,10 +1925,25 @@ function atualizarDerivados() {
   });
   document.querySelectorAll("[data-pericia-total]").forEach(el => {
     const p = el.dataset.periciaTotal;
-    el.textContent = fmtMod(modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) + (d["pericia_" + p] === "sim" ? prof : 0));
+    const total = modNum(d["atributo_" + PERICIA_ATRIBUTO[p]]) +
+      (d["pericia_" + p] === "sim" ? prof * (d["especializacao_" + p] === "sim" ? 2 : 1) : 0);
+    el.textContent = fmtMod(total);
+    el.dataset.macroRolar = "1d20" + fmtMod(total);
   });
   const pp = $("percepcao-passiva");
-  if (pp) pp.textContent = 10 + modNum(d.atributo_sabedoria) + (d["pericia_Perceção"] === "sim" ? prof : 0);
+  if (pp) pp.textContent = d.percepcao_passiva ?? (10 + modNum(d.atributo_sabedoria) +
+    (d["pericia_Perceção"] === "sim" ? prof * (d["especializacao_Perceção"] === "sim" ? 2 : 1) : 0));
+  // campos automaticos acompanham o pre-requisito sem roubar o foco
+  [...CAMPOS_AUTOMATICOS, "pv_maximo", "pv_atual"].forEach(campo => {
+    const inp = document.querySelector(`#form-ficha [name="${campo}"]`);
+    if (inp && (document.activeElement !== inp || inp.value === "") && String(inp.value) !== String(d[campo] ?? "")) inp.value = d[campo] ?? "";
+  });
+  const faixaCa = $("faixa-ca"); if (faixaCa) faixaCa.textContent = d.classe_armadura || "—";
+  const faixaIni = $("faixa-iniciativa");
+  if (faixaIni) { const ini = d.iniciativa === "" || d.iniciativa === undefined ? modNum(d.atributo_destreza) : parseInt(d.iniciativa) || 0;
+    faixaIni.querySelector("b").textContent = fmtMod(ini); faixaIni.dataset.macroRolar = "1d20" + fmtMod(ini); }
+  const faixaDesl = $("faixa-deslocamento"); if (faixaDesl) faixaDesl.textContent = d.deslocamento || "—";
+  const faixaProf = $("faixa-proficiencia"); if (faixaProf) faixaProf.textContent = fmtMod(prof);
   const saldo = $("compra-saldo");
   if (saldo) { const gasto = custoCompra(d); saldo.textContent = `Pontos gastos: ${gasto} de 27 · restantes: ${27 - gasto}`; }
   const pendEl = $("config-pendencias");
@@ -2586,6 +2750,25 @@ document.addEventListener("click", async e => {
     return;
   }
   if (alvo("#menu-contexto button")) fecharMenuContexto();
+  if (el = alvo("[data-passo-numero]")) {
+    const envolucro = el.closest(".numero-passo");
+    const inp = envolucro && envolucro.querySelector('input[type="number"]');
+    if (!inp || inp.disabled) return;
+    const passo = parseFloat(inp.step) || 1;
+    const decimais = (String(inp.step).split(".")[1] || "").length;
+    let valor = (parseFloat(inp.value) || 0) + parseInt(el.dataset.passoNumero) * passo;
+    if (inp.min !== "") valor = Math.max(parseFloat(inp.min), valor);
+    if (inp.max !== "") valor = Math.min(parseFloat(inp.max), valor);
+    inp.value = decimais ? valor.toFixed(decimais) : String(Math.round(valor));
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
+  if (el = alvo("[data-adicionar-talento]")) { coletarFormFicha(); adicionarTalento(fichaAberta, el.dataset.adicionarTalento); return; }
+  if (el = alvo("[data-remover-talento]")) { coletarFormFicha(); removerTalento(fichaAberta, parseInt(el.dataset.removerTalento)); return; }
+  if (alvo("[data-novo-talento]")) { coletarFormFicha(); return modalNovoTalento(fichaAberta); }
+  if (el = alvo("[data-excluir-talento-usuario]")) { coletarFormFicha();
+    excluirTalentoUsuario(fichaAberta, el.dataset.excluirTalentoUsuario); return; }
   if (el = alvo("[data-rolar-dado]")) {
     rolagemQtd = Math.min(100, Math.max(1, parseInt(($("rolag-qtd") || {}).value) || 1));
     rolagemMod = parseInt(($("rolag-mod") || {}).value) || 0;
@@ -2730,7 +2913,7 @@ document.addEventListener("click", async e => {
     const a = ataquesLista(fichaAberta.dados); a.splice(parseInt(el.dataset.removerAtaque), 1);
     fichaAberta.dados.ataques_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
   if (alvo("[data-adicionar-item]")) { coletarFormFicha();
-    const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "", observacao: "", origem: "Adicionado manualmente", pago: "", valor_pago: "", data_aquisicao: new Date().toISOString().slice(0,10) });
+    const a = itensLista(fichaAberta.dados); a.push({ nome: "", qtd: 1, peso: "", observacao: "", origem: "Adicionado manualmente", pago: "", valor_pago: "", fonte: "Meus conteúdos", data_aquisicao: new Date().toISOString().slice(0,10) });
     registrarLog(fichaAberta, "equipamento", "Item adicionado manualmente à mochila.");
     fichaAberta.dados.itens_json = JSON.stringify(a); agendarAutosave(); return renderConteudo(); }
   if (el = alvo("[data-remover-item]")) { coletarFormFicha();
@@ -3211,7 +3394,7 @@ function modalPassarNivel(f) {
       const basePv = dados.modo_pv === "rolagem"
         ? (rolagem !== null && rolagem.dado === dado ? rolagem.valor : 1 + Math.floor(Math.random() * dado))
         : Math.floor(dado / 2) + 1;
-      const ganho = Math.max(1, basePv + con);
+      const ganho = Math.max(1, basePv + con) + efeitosTalentos(f).pvPorNivel;
       const antes = JSON.parse(JSON.stringify(f.dados));
       const nivelAntes = f.nivel;
       d.nivel = novo; f.nivel = novo;
@@ -3260,7 +3443,8 @@ function modalPassarNivel(f) {
 // Catálogo parcial e genérico: o app só conhece classes/dado de vida; limites,
 // ouro inicial e preços abaixo são os valores padrão usuais, declarados na tela.
 const CONFIG_PADRAO = { metodoAtributos: "livre", limitePericias: true,
-  pvInicial: "manual", equipamentoInicial: "livre", descansoCurtoModo: "rolagem" };
+  pvInicial: "manual", equipamentoInicial: "livre", descansoCurtoModo: "rolagem",
+  fontesPermitidas: [...FONTES_CONHECIDAS] };
 const LIMITE_PERICIAS_CLASSE = {"Bárbaro":2,"Bardo":3,"Bruxo":2,"Clérigo":2,"Druida":2,"Feiticeiro":2,
   "Guerreiro":2,"Ladino":4,"Mago":2,"Monge":2,"Paladino":2,"Patrulheiro":3};
 const OURO_INICIAL_CLASSE = {"Bárbaro":50,"Bardo":125,"Bruxo":100,"Clérigo":125,"Druida":50,"Feiticeiro":75,
@@ -3335,6 +3519,21 @@ function pendenciasConfig(f) {
     pend.push({ aba: "mochila", campo: "", texto: cfg.equipamentoInicial === "kit"
       ? "Equipamento inicial por kit ainda não escolhido: pegue um kit na lojinha da aba Mochila."
       : "Equipamento inicial por ouro ainda não comprado: use a lojinha da aba Mochila." });
+  // conteudo ja na ficha de fonte desligada: avisa, nao apaga
+  const fontes = fontesPermitidasFicha(f);
+  const cobrarFonte = (fonte, oque, aba) => {
+    if (fonte && !fontes.includes(fonte))
+      pend.push({ aba, campo: "", texto: `${oque} é da fonte “${fonte}”, desligada nas Configurações. Reative a fonte ou troque o conteúdo.` });
+  };
+  if (classe) cobrarFonte(fonteDaClasse(classe), `A classe ${classe}`, "config");
+  const especieAtual = especieCatalogo(d.raca || f.raca || "");
+  if (especieAtual) cobrarFonte(especieAtual.fonte, `A espécie ${especieAtual.nome}`, "config");
+  talentosFicha(f).forEach(t => cobrarFonte(t.fonte, `O talento ${t.nome}`, "config"));
+  itensLista(d).forEach(i => { if (i.nome) cobrarFonte(i.fonte, `O item ${i.nome}`, "mochila"); });
+  String(d.magias_preparadas || "").split("\n").map(x => x.trim()).filter(Boolean).forEach(nome => {
+    const magia = CATALOGO_MAGIAS.find(m => m.nome === nome);
+    if (magia) cobrarFonte(magia.fonte, `A magia ${nome}`, "magias");
+  });
   const classes = classesFicha(f), soma = classes.reduce((s, c) => s + c.nivel, 0);
   const nivel = parseInt(d.nivel) || f.nivel || 1;
   if (classes.length > 1 && soma !== nivel)
@@ -3418,12 +3617,14 @@ function debitarPO(d, valor) {
   else { d.moeda_pc = 0; d.moeda_pp = 0; d.moeda_pe = 0; d.moeda_pl = 0; d.moeda_po = restante; }
   return true;
 }
+LOJA_ITENS.forEach(item => { if (!item[2]) item[2] = FONTE_LIVRO_JOGADOR; });
+KITS_INICIAIS.forEach(kit => { if (!kit.fonte) kit.fonte = FONTE_LIVRO_JOGADOR; });
 function lojinhaHtml(f) {
   const d = f.dados || {}, cfg = configFicha(f);
-  return `<p class="muted">Saldo: <b>${saldoPO(d).toFixed(2).replace(".", ",")} PO</b> · equipamento inicial configurado: <b>${esc(cfg.equipamentoInicial)}</b>. Catálogo básico parcial com preços usuais; item fora da lista entra pelo botão Adicionar item.</p>
+  return `<p class="muted">Saldo: <b>${saldoPO(d).toFixed(2).replace(".", ",")} PO</b> · equipamento inicial configurado: <b>${esc(cfg.equipamentoInicial)}</b>. Catálogo básico parcial com preços usuais, fonte: ${FONTE_LIVRO_JOGADOR}; item fora da lista entra pelo botão Adicionar item.</p>
   <div class="campos">
     <label class="campo"><span>Item da lojinha</span><select id="loja-item">
-      ${LOJA_ITENS.map(([nome, preco], i) => `<option value="${i}">${esc(nome)} — ${String(preco).replace(".", ",")} PO</option>`).join("")}
+      ${LOJA_ITENS.map(([nome, preco, fonte], i) => fontePermitida(f, fonte) ? `<option value="${i}">${esc(nome)} — ${String(preco).replace(".", ",")} PO</option>` : "").join("")}
     </select></label>
     <label class="campo"><span>Quantidade</span><input id="loja-qtd" type="number" min="1" value="1"></label>
   </div>
@@ -3432,34 +3633,35 @@ function lojinhaHtml(f) {
     <button type="button" class="btn" data-adicionar-sem-pagar>Adicionar sem pagar</button>
   </div>
   <h4>Kits prontos</h4>
-  <div class="hub-acoes">${KITS_INICIAIS.map((kit, i) =>
-    `<button type="button" class="btn btn-mini" data-comprar-kit="${i}" title="${esc(kit.itens.join(", "))}">${esc(kit.nome)} — ${kit.preco} PO</button>`).join("")}</div>
+  <div class="hub-acoes">${KITS_INICIAIS.map((kit, i) => fontePermitida(f, kit.fonte) ?
+    `<button type="button" class="btn btn-mini" data-comprar-kit="${i}" title="${esc(kit.itens.join(", "))}">${esc(kit.nome)} — ${kit.preco} PO</button>` : "").join("")}</div>
   <p class="muted">Comprar debita das moedas e registra no log. Sem saldo, o app pergunta se quer registrar sem pagar.</p>`;
 }
-function adicionarItemLoja(f, nome, qtd, pago, valorPago, origem) {
+function adicionarItemLoja(f, nome, qtd, pago, valorPago, origem, fonte) {
   const itens = itensLista(f.dados);
   itens.push({ nome, qtd, peso: "", observacao: "", origem, pago, valor_pago: valorPago,
+    fonte: fonte || FONTE_LIVRO_JOGADOR,
     data_aquisicao: new Date().toISOString().slice(0, 10) });
   f.dados.itens_json = JSON.stringify(itens);
 }
 function comprarItemLoja(f, pagar) {
   const sel = $("loja-item"), qtdEl = $("loja-qtd");
   if (!sel) return;
-  const [nome, preco] = LOJA_ITENS[parseInt(sel.value) || 0];
+  const [nome, preco, fonteItem] = LOJA_ITENS[parseInt(sel.value) || 0];
   const qtd = Math.max(1, parseInt(qtdEl && qtdEl.value) || 1);
   const total = Math.round(preco * qtd * 100) / 100;
   if (pagar && saldoPO(f.dados) < total) {
     abrirModal("Sem saldo para comprar", `<p>“${esc(nome)}” × ${qtd} custa <b>${String(total).replace(".", ",")} PO</b> e o saldo é <b>${saldoPO(f.dados).toFixed(2).replace(".", ",")} PO</b>.</p>
       <p class="muted">Você pode registrar o item sem pagar (fica marcado como não pago, com origem e data).</p>`,
       async () => {
-        adicionarItemLoja(f, nome, qtd, "nao", "", "Lojinha (registrado sem pagar, sem saldo)");
+        adicionarItemLoja(f, nome, qtd, "nao", "", "Lojinha (registrado sem pagar, sem saldo)", fonteItem);
         registrarLog(f, "compra", `Item registrado sem pagar por falta de saldo: ${nome} × ${qtd} (${total} PO).`);
         agendarAutosave(); renderConteudo(); status(`“${nome}” registrado sem pagar.`);
       }, "Registrar sem pagar");
     return;
   }
   if (pagar) debitarPO(f.dados, total);
-  adicionarItemLoja(f, nome, qtd, pagar ? "sim" : "nao", pagar ? total : "", pagar ? "Lojinha (comprado)" : "Lojinha (adicionado sem pagar)");
+  adicionarItemLoja(f, nome, qtd, pagar ? "sim" : "nao", pagar ? total : "", pagar ? "Lojinha (comprado)" : "Lojinha (adicionado sem pagar)", fonteItem);
   registrarLog(f, "compra", pagar ? `Compra na lojinha: ${nome} × ${qtd} por ${total} PO.` : `Item adicionado sem pagar: ${nome} × ${qtd}.`);
   agendarAutosave(); renderConteudo();
   status(pagar ? `“${nome}” comprado por ${String(total).replace(".", ",")} PO.` : `“${nome}” adicionado sem pagar.`);
@@ -3468,7 +3670,7 @@ function comprarKit(f, indice) {
   const kit = KITS_INICIAIS[indice]; if (!kit) return;
   const aplicar = pago => {
     kit.itens.forEach(nome => adicionarItemLoja(f, nome, 1, pago ? "sim" : "nao", "",
-      `Kit: ${kit.nome}${pago ? ` (comprado por ${kit.preco} PO)` : " (sem pagar)"}`));
+      `Kit: ${kit.nome}${pago ? ` (comprado por ${kit.preco} PO)` : " (sem pagar)"}`, kit.fonte));
     registrarLog(f, "compra", pago ? `Kit comprado: ${kit.nome} por ${kit.preco} PO (${kit.itens.length} itens).`
       : `Kit registrado sem pagar: ${kit.nome} (${kit.itens.length} itens).`);
     agendarAutosave(); renderConteudo(); status(`“${kit.nome}” entrou na mochila.`);
@@ -3528,7 +3730,7 @@ function modalDescansoCurto(f) {
 function abaLogHtml(f) {
   const log = logFicha(f);
   const rotulos = { criacao: "Criação", compra: "Compra", equipamento: "Equipamento", descanso: "Descanso",
-    nivel: "Nível", configuracao: "Configuração", atributos: "Atributos" };
+    nivel: "Nível", configuracao: "Configuração", atributos: "Atributos", talento: "Talento" };
   return `<div class="ficha-grade"><section class="ficha-painel"><h3>Log da ficha</h3>
     <p class="muted">Registro cronológico de compras, alterações relevantes, descansos, nível e configurações. Mais recente primeiro; fica salvo na ficha.</p>
     ${log.length ? `<ul class="log-ficha">${log.map(e => `<li><span class="log-quando">${esc(new Date(e.em).toLocaleString("pt-BR"))}</span>
@@ -3561,9 +3763,14 @@ function abaConfigHtml(f) {
       </div>
       <p class="muted">As escolhas ficam registradas nesta ficha e no log. Mudar uma configuração não apaga nada: abaixo aparece o que corrigir.</p>
       <div id="config-pendencias">${pendenciasConfigHtml(f)}</div>`)}
+    ${painel("Fontes permitidas nesta ficha", `<div class="fontes-permitidas">
+      ${FONTES_CONHECIDAS.map(fonte => `<label class="campo check-campo config-chave">
+        <span>${esc(fonte)}<small>${fonte === "Meus conteúdos" ? "Talentos e itens criados por você" : "Talentos, classes, espécies, itens e magias desta fonte"}</small></span>
+        <input type="checkbox" data-fonte-permitida="${esc(fonte)}" name="fonte_${esc(fonte)}"${fontesPermitidasFicha(f).includes(fonte) ? " checked" : ""}></label>`).join("")}
+      </div><p class="muted">Catálogos e seletores mostram só as fontes ligadas. Conteúdo já na ficha de fonte desligada não é apagado: aparece em “O que corrigir”.</p>`)}
     ${painel("Classes (multiclasse)", `<div class="lista-estruturada">
       ${classes.map((c, i) => `<div class="linha-item" data-classe-linha>
-        <select data-classe-nome aria-label="Classe">${opcoesClasses(c.classe)}</select>
+        <select data-classe-nome aria-label="Classe">${opcoesClasses(c.classe, f)}</select>
         <input data-classe-nivel type="number" min="1" max="20" value="${c.nivel}" aria-label="Níveis nesta classe">
         <span class="muted">d${c.dado} de vida</span>
         ${classes.length > 1 ? `<button type="button" class="btn btn-mini perigo" data-remover-classe="${i}" aria-label="Remover classe">✕</button>` : ""}</div>`).join("")}
@@ -3571,6 +3778,329 @@ function abaConfigHtml(f) {
       <p class="muted">Soma dos níveis: <b>${classes.reduce((s, c) => s + c.nivel, 0)}</b> · nível da ficha: <b>${parseInt(d.nivel) || f.nivel || 1}</b>. O descanso curto usa os dados de cada classe.</p>`)}
   </div>`;
 }
+
+
+// ---------- pilha 6: combate automatico, talentos, fontes ----------
+// Catalogo de talentos reaproveitado da ficha local do Muse
+// (ts-spaces/fichas-de-rpg-d-d-5-5/client/src/feats.ts): 95 talentos com
+// categoria, pre-requisito, nivel minimo, atributo/especie exigidos,
+// repetivel, resumo em palavras proprias e efeitos em pericias. A descricao
+// completa do livro nao entra; fica no livro do usuario.
+const CATALOGO_TALENTOS = [{"nome":"Alerta","nomeEn":"Alert","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Soma o bônus de proficiência na Iniciativa e pode trocar de lugar na ordem com um aliado disposto.","pericias":0,"especializacoes":0},{"nome":"Artesão","nomeEn":"Crafter","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Proficiência com 3 ferramentas de artesão, desconto em itens não mágicos e fabricação rápida de itens simples.","pericias":0,"especializacoes":0},{"nome":"Atacante Selvagem","nomeEn":"Savage Attacker","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Uma vez por turno, ao acertar com uma arma, rola os dados de dano duas vezes e fica com o melhor total.","pericias":0,"especializacoes":0},{"nome":"Brigão de Taverna","nomeEn":"Tavern Brawler","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Ataque desarmado melhor (d4), rerrola 1 no dano desarmado, proficiência com armas improvisadas e empurrão ao acertar desarmado.","pericias":0,"especializacoes":0},{"nome":"Curandeiro","nomeEn":"Healer","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Com kit de curandeiro, gasta um dado de vida do alvo para curá-lo; rerrola 1 em curas que você conjura.","pericias":0,"especializacoes":0},{"nome":"Habilidoso","nomeEn":"Skilled","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":true,"resumo":"Proficiência em 3 perícias ou ferramentas, na combinação que quiser.","pericias":3,"especializacoes":0},{"nome":"Iniciado em Magia","nomeEn":"Magic Initiate","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":true,"resumo":"Dois truques e uma magia de 1º círculo da lista de Clérigo, Druida ou Mago; a de 1º círculo 1×/descanso longo sem espaço.","pericias":0,"especializacoes":0},{"nome":"Músico","nomeEn":"Musician","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Proficiência com 3 instrumentos e, ao fim de um descanso, Inspiração Heroica para aliados que ouvirem a música.","pericias":0,"especializacoes":0},{"nome":"Sortudo","nomeEn":"Lucky","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Pontos de sorte iguais ao bônus de proficiência: vantagem num teste seu ou desvantagem no ataque contra você.","pericias":0,"especializacoes":0},{"nome":"Vigoroso","nomeEn":"Tough","categoria":"Origem","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"PV máximo aumenta em 2 por nível (a ficha soma sozinha).","pericias":0,"especializacoes":0},{"nome":"Aumento de Atributo","nomeEn":"Ability Score Improvement","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":true,"resumo":"+2 num atributo ou +1 em dois, até o máximo de 20.","pericias":0,"especializacoes":0},{"nome":"Atirador de Elite","nomeEn":"Sharpshooter","categoria":"Geral","preRequisito":"Nível 4+, Destreza 13+","nivelMin":4,"atributosReq":["destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des. Ignora cobertura parcial, sem desvantagem por distância longa nem por atirar com inimigo colado.","pericias":0,"especializacoes":0},{"nome":"Atleta","nomeEn":"Athlete","categoria":"Geral","preRequisito":"Nível 4+, Força ou Destreza 13+","nivelMin":4,"atributosReq":["forca","destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Velocidade de escalada, levanta-se do chão com 1,5 m e salto com corrida curta.","pericias":0,"especializacoes":0},{"nome":"Ator","nomeEn":"Actor","categoria":"Geral","preRequisito":"Nível 4+, Carisma 13+","nivelMin":4,"atributosReq":["carisma"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Car. Vantagem em Enganação/Atuação para se passar por outra pessoa e imitar vozes e sons.","pericias":0,"especializacoes":0},{"nome":"Chef","nomeEn":"Chef","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Con ou Sab. Proficiência com utensílios de cozinheiro, refeição que ajuda na recuperação e petiscos com PV temporários.","pericias":0,"especializacoes":0},{"nome":"Combatente com Duas Armas","nomeEn":"Dual Wielder","categoria":"Geral","preRequisito":"Nível 4+, Força ou Destreza 13+","nivelMin":4,"atributosReq":["forca","destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Ataque extra com a segunda arma e sacar/guardar duas armas de uma vez.","pericias":0,"especializacoes":0},{"nome":"Combatente Montado","nomeEn":"Mounted Combatant","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For, Des ou Sab. Vantagem contra alvos menores a pé, protege a montaria e desvia ataques dela para você.","pericias":0,"especializacoes":0},{"nome":"Conjurador de Guerra","nomeEn":"War Caster","categoria":"Geral","preRequisito":"Nível 4+, característica Conjuração ou Magia de Pacto","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Vantagem para manter concentração, magia como ataque de oportunidade e componentes somáticos com as mãos ocupadas.","pericias":0,"especializacoes":0},{"nome":"Conjurador Ritual","nomeEn":"Ritual Caster","categoria":"Geral","preRequisito":"Nível 4+, Inteligência, Sabedoria ou Carisma 13+","nivelMin":4,"atributosReq":["inteligencia","sabedoria","carisma"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Aprende magias rituais de 1º círculo e conjura um ritual rápido 1×/descanso longo.","pericias":0,"especializacoes":0},{"nome":"Duelista Defensivo","nomeEn":"Defensive Duelist","categoria":"Geral","preRequisito":"Nível 4+, Destreza 13+","nivelMin":4,"atributosReq":["destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des. Com arma de acuidade, reação soma o bônus de proficiência à CA contra ataques corpo a corpo até seu próximo turno.","pericias":0,"especializacoes":0},{"nome":"Durável","nomeEn":"Durable","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Con. Vantagem em testes de morte e recupera PV com ação bônus gastando um dado de vida.","pericias":0,"especializacoes":0},{"nome":"Envenenador","nomeEn":"Poisoner","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des ou Int. Ignora resistência a veneno, aplica veneno como ação bônus e fabrica doses potentes.","pericias":0,"especializacoes":0},{"nome":"Esmagador","nomeEn":"Crusher","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Con. Ao acertar dano concussivo, empurra o alvo; crítico concussivo dá vantagem nos ataques contra ele.","pericias":0,"especializacoes":0},{"nome":"Especialista em Besta","nomeEn":"Crossbow Expert","categoria":"Geral","preRequisito":"Nível 4+, Destreza 13+","nivelMin":4,"atributosReq":["destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des. Ignora a propriedade de recarga da besta, sem desvantagem atirando colado e bônus com besta de mão.","pericias":0,"especializacoes":0},{"nome":"Especialista em Perícia","nomeEn":"Skill Expert","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo, proficiência numa perícia nova e Especialização (bônus dobrado) numa perícia que você já tinha.","pericias":1,"especializacoes":1},{"nome":"Furtivo","nomeEn":"Skulker","categoria":"Geral","preRequisito":"Nível 4+, Destreza 13+","nivelMin":4,"atributosReq":["destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des. Visão no escuro, esconder-se com cobertura leve e errar tiro não revela sua posição.","pericias":0,"especializacoes":0},{"nome":"Investida","nomeEn":"Charger","categoria":"Geral","preRequisito":"Nível 4+, Força ou Destreza 13+","nivelMin":4,"atributosReq":["forca","destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Disparada mais rápida e, ao investir, empurra o alvo ou causa dano extra.","pericias":0,"especializacoes":0},{"nome":"Levemente Armadurado","nomeEn":"Lightly Armored","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Treinamento com armaduras leves e escudos.","pericias":0,"especializacoes":0},{"nome":"Líder Inspirador","nomeEn":"Inspiring Leader","categoria":"Geral","preRequisito":"Nível 4+, Sabedoria ou Carisma 13+","nivelMin":4,"atributosReq":["sabedoria","carisma"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Sab ou Car. Discurso de 10 min dá PV temporários a até 6 aliados.","pericias":0,"especializacoes":0},{"nome":"Matador de Magos","nomeEn":"Mage Slayer","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Quem você machuca tem desvantagem para manter concentração; 1×/descanso longo, sucesso automático numa resistência contra magia.","pericias":0,"especializacoes":0},{"nome":"Mente Aguçada","nomeEn":"Keen Mind","categoria":"Geral","preRequisito":"Nível 4+, Inteligência 13+","nivelMin":4,"atributosReq":["inteligencia"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int. Proficiência — ou Especialização, se já tinha — em Arcanismo, História, Investigação, Natureza ou Religião; ação Estudar como bônus.","pericias":0,"especializacoes":1},{"nome":"Mestre em Armas","nomeEn":"Weapon Master","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Propriedade de maestria de um tipo de arma simples ou marcial.","pericias":0,"especializacoes":0},{"nome":"Mestre em Armas de Haste","nomeEn":"Polearm Master","categoria":"Geral","preRequisito":"Nível 4+, Força ou Destreza 13+","nivelMin":4,"atributosReq":["forca","destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Ataque bônus com a ponta da haste (d4) e ataque de oportunidade em quem entra no seu alcance.","pericias":0,"especializacoes":0},{"nome":"Mestre em Armas Grandes","nomeEn":"Great Weapon Master","categoria":"Geral","preRequisito":"Nível 4+, Força 13+","nivelMin":4,"atributosReq":["forca"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For. Dano extra (bônus de proficiência) com arma pesada e ataque bônus ao derrubar ou critar.","pericias":0,"especializacoes":0},{"nome":"Mestre em Armadura Média","nomeEn":"Medium Armor Master","categoria":"Geral","preRequisito":"Nível 4+, treinamento com armadura média","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Soma até +3 de Destreza na CA com armadura média.","pericias":0,"especializacoes":0},{"nome":"Mestre em Armadura Pesada","nomeEn":"Heavy Armor Master","categoria":"Geral","preRequisito":"Nível 4+, treinamento com armadura pesada","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For. Reduz dano concussivo, perfurante e cortante recebido usando armadura pesada.","pericias":0,"especializacoes":0},{"nome":"Mestre em Escudos","nomeEn":"Shield Master","categoria":"Geral","preRequisito":"Nível 4+, treinamento com escudo","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For. Ao acertar corpo a corpo, tenta derrubar ou empurrar com o escudo; escudo ajuda em resistências de Destreza.","pericias":0,"especializacoes":0},{"nome":"Moderadamente Armadurado","nomeEn":"Moderately Armored","categoria":"Geral","preRequisito":"Nível 4+, treinamento com armadura leve","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Treinamento com armaduras médias.","pericias":0,"especializacoes":0},{"nome":"Observador","nomeEn":"Observant","categoria":"Geral","preRequisito":"Nível 4+, Inteligência ou Sabedoria 13+","nivelMin":4,"atributosReq":["inteligencia","sabedoria"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int ou Sab. Proficiência — ou Especialização, se já tinha — em Intuição, Investigação ou Percepção; ação Procurar como bônus.","pericias":0,"especializacoes":1},{"nome":"Perfurador","nomeEn":"Piercer","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Rerrola um dado de dano perfurante por turno; crítico perfurante soma um dado extra.","pericias":0,"especializacoes":0},{"nome":"Pesadamente Armadurado","nomeEn":"Heavily Armored","categoria":"Geral","preRequisito":"Nível 4+, treinamento com armadura média","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Con. Treinamento com armaduras pesadas.","pericias":0,"especializacoes":0},{"nome":"Resiliente","nomeEn":"Resilient","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo e proficiência nos testes de resistência dele (marca a caixa em Atributos).","pericias":0,"especializacoes":0},{"nome":"Sentinela","nomeEn":"Sentinel","categoria":"Geral","preRequisito":"Nível 4+, Força ou Destreza 13+","nivelMin":4,"atributosReq":["forca","destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Ataque de oportunidade zera o deslocamento, ignora Desengajar e pune quem ataca seu aliado.","pericias":0,"especializacoes":0},{"nome":"Telecinético","nomeEn":"Telekinetic","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Mãos Mágicas invisível e empurrão telecinético como ação bônus.","pericias":0,"especializacoes":0},{"nome":"Telepático","nomeEn":"Telepathic","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Fala telepática a 18 m e Detectar Pensamentos 1×/descanso longo.","pericias":0,"especializacoes":0},{"nome":"Tocado pelas Fadas","nomeEn":"Fey-Touched","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Passo Nebuloso e uma magia de 1º círculo de adivinhação ou encantamento, 1×/descanso longo cada.","pericias":0,"especializacoes":0},{"nome":"Tocado pelas Sombras","nomeEn":"Shadow-Touched","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Invisibilidade e uma magia de 1º círculo de ilusão ou necromancia, 1×/descanso longo cada.","pericias":0,"especializacoes":0},{"nome":"Treinamento em Armas Marciais","nomeEn":"Martial Weapon Training","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Proficiência com armas marciais.","pericias":0,"especializacoes":0},{"nome":"Adepto Elemental","nomeEn":"Elemental Adept","categoria":"Geral","preRequisito":"Nível 4+, característica Conjuração ou Magia de Pacto","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":true,"resumo":"+1 Int, Sab ou Car. Suas magias de um tipo de dano ignoram resistência e tratam 1 como 2 nos dados.","pericias":0,"especializacoes":0},{"nome":"Agarrador","nomeEn":"Grappler","categoria":"Geral","preRequisito":"Nível 4+, Força ou Destreza 13+","nivelMin":4,"atributosReq":["forca","destreza"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Ao acertar desarmado, pode agarrar junto; vantagem contra quem você agarra e move-se rápido carregando o alvo.","pericias":0,"especializacoes":0},{"nome":"Atirador de Magias","nomeEn":"Spell Sniper","categoria":"Geral","preRequisito":"Nível 4+, característica Conjuração ou Magia de Pacto","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car. Ignora cobertura parcial nas magias, sem desvantagem conjurando colado e alcance maior.","pericias":0,"especializacoes":0},{"nome":"Cortante","nomeEn":"Slasher","categoria":"Geral","preRequisito":"Nível 4+","nivelMin":4,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des. Dano cortante reduz o deslocamento do alvo; crítico cortante impõe desvantagem nos ataques dele.","pericias":0,"especializacoes":0},{"nome":"Veloz","nomeEn":"Speedy","categoria":"Geral","preRequisito":"Nível 4+, Destreza ou Constituição 13+","nivelMin":4,"atributosReq":["destreza","constituicao"],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des ou Con. +3 m de deslocamento, disparada ignora terreno difícil e ataques de oportunidade têm desvantagem contra você.","pericias":0,"especializacoes":0},{"nome":"Arquearia","nomeEn":"Archery","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+2 nas jogadas de ataque com armas à distância.","pericias":0,"especializacoes":0},{"nome":"Defesa","nomeEn":"Defense","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 de CA usando armadura leve, média ou pesada.","pericias":0,"especializacoes":0},{"nome":"Duelo","nomeEn":"Dueling","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+2 de dano com arma corpo a corpo numa mão e nenhuma outra arma na outra.","pericias":0,"especializacoes":0},{"nome":"Interceptação","nomeEn":"Interception","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Reação com escudo ou arma reduz o dano que um aliado próximo recebe.","pericias":0,"especializacoes":0},{"nome":"Luta às Cegas","nomeEn":"Blind Fighting","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Percepção às cegas num raio de 3 m.","pericias":0,"especializacoes":0},{"nome":"Luta com Armas de Arremesso","nomeEn":"Thrown Weapon Fighting","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Saca arma de arremesso como parte do ataque e +2 de dano com elas.","pericias":0,"especializacoes":0},{"nome":"Luta com Armas Grandes","nomeEn":"Great Weapon Fighting","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Dados de dano 1 ou 2 viram 3 com arma de duas mãos ou versátil.","pericias":0,"especializacoes":0},{"nome":"Luta com Duas Armas","nomeEn":"Two-Weapon Fighting","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Soma o modificador de atributo ao dano do ataque extra com a segunda arma leve.","pericias":0,"especializacoes":0},{"nome":"Luta Desarmada","nomeEn":"Unarmed Fighting","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Ataque desarmado causa d6 (d8 com as duas mãos livres) e dano extra em quem você agarra.","pericias":0,"especializacoes":0},{"nome":"Proteção","nomeEn":"Protection","categoria":"Estilo de Luta","preRequisito":"Característica Estilo de Luta","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"Reação com escudo impõe desvantagem no ataque contra um aliado próximo.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Ofensa Irresistível","nomeEn":"Boon of Irresistible Offense","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des (até 30). Seu dano físico ignora resistência e crítico causa dano extra.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Perícia","nomeEn":"Boon of Skill","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo (até 30). Proficiência em todas as perícias e Especialização numa delas.","pericias":-1,"especializacoes":1},{"nome":"Dádiva da Proeza em Combate","nomeEn":"Boon of Combat Prowess","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 For ou Des (até 30). Uma vez por turno, um ataque que erraria acerta.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Recuperação","nomeEn":"Boon of Recovery","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Con (até 30). Ao cair a 0 PV, volta com metade dos PV 1×/descanso longo; reserva de dados de cura.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Recordação de Magias","nomeEn":"Boon of Spell Recall","categoria":"Dádiva Épica","preRequisito":"Nível 19+, característica Conjuração","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car (até 30). Ao conjurar com espaço de 1º a 4º círculo, pode não gastar o espaço.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Resistência a Energia","nomeEn":"Boon of Energy Resistance","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo (até 30). Resistência a dois tipos de dano de energia e reação que redireciona esse dano.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Velocidade","nomeEn":"Boon of Speed","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Des (até 30). +9 m de deslocamento e ação bônus para se livrar de agarrões e imobilização.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Viagem Dimensional","nomeEn":"Boon of Dimensional Travel","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo (até 30). Ao usar ação Atacar ou Magia, teleporta-se até 9 m.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Visão Verdadeira","nomeEn":"Boon of Truesight","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo (até 30). Visão verdadeira num raio de 18 m.","pericias":0,"especializacoes":0},{"nome":"Dádiva do Destino","nomeEn":"Boon of Fate","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Int, Sab ou Car (até 30). Soma ou subtrai 2d4 de um teste de d20 próximo, 1× por iniciativa.","pericias":0,"especializacoes":0},{"nome":"Dádiva do Espírito da Noite","nomeEn":"Boon of the Night Spirit","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 num atributo (até 30). Fica invisível na penumbra/escuridão e atravessa sombras.","pericias":0,"especializacoes":0},{"nome":"Dádiva da Fortitude","nomeEn":"Boon of Fortitude","categoria":"Dádiva Épica","preRequisito":"Nível 19+","nivelMin":19,"atributosReq":[],"especiesReq":[],"fonte":"Livro do Jogador","repetivel":false,"resumo":"+1 Con (até 30). PV máximo aumenta em 40.","pericias":0,"especializacoes":0},{"nome":"Agilidade Compacta","nomeEn":"Squat Nimbleness","categoria":"Racial","preRequisito":"Anão ou espécie Pequena","nivelMin":1,"atributosReq":[],"especiesReq":["anão","gnomo","halfling"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 For ou Des, +1,5 m de deslocamento, proficiência em Acrobacia ou Atletismo e vantagem para escapar de agarrão.","pericias":1,"especializacoes":0},{"nome":"Alta Magia Drow","nomeEn":"Drow High Magic","categoria":"Racial","preRequisito":"Elfo drow","nivelMin":1,"atributosReq":[],"especiesReq":["drow"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"Detectar Magia à vontade, Levitação e Dissipar Magia 1×/descanso longo cada.","pericias":0,"especializacoes":0},{"nome":"Chamas de Flegetos","nomeEn":"Flames of Phlegethos","categoria":"Racial","preRequisito":"Tiferino","nivelMin":1,"atributosReq":[],"especiesReq":["tiferino","tiefling"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Int ou Car. Rerrola 1 em dano de fogo e chamas envolvem você ao conjurar magia de fogo.","pericias":0,"especializacoes":0},{"nome":"Constituição Infernal","nomeEn":"Infernal Constitution","categoria":"Racial","preRequisito":"Tiferino","nivelMin":1,"atributosReq":[],"especiesReq":["tiferino","tiefling"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Con, resistência a frio e veneno e vantagem contra envenenamento.","pericias":0,"especializacoes":0},{"nome":"Couro Dracônico","nomeEn":"Dragon Hide","categoria":"Racial","preRequisito":"Draconato","nivelMin":1,"atributosReq":[],"especiesReq":["draconato"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 For, Con ou Car. Garras que causam dano cortante e CA natural 13 + Destreza sem armadura.","pericias":0,"especializacoes":0},{"nome":"Desvanecer","nomeEn":"Fade Away","categoria":"Racial","preRequisito":"Gnomo","nivelMin":1,"atributosReq":[],"especiesReq":["gnomo"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Des ou Int. Ao sofrer dano, reação para ficar invisível até o fim do próximo turno, 1×/descanso curto ou longo.","pericias":0,"especializacoes":0},{"nome":"Fortitude Anã","nomeEn":"Dwarven Fortitude","categoria":"Racial","preRequisito":"Anão","nivelMin":1,"atributosReq":[],"especiesReq":["anão"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Con. Ao usar Esquiva em combate, gasta um dado de vida para se curar.","pericias":0,"especializacoes":0},{"nome":"Fúria Orc","nomeEn":"Orcish Fury","categoria":"Racial","preRequisito":"Meio-orc","nivelMin":1,"atributosReq":[],"especiesReq":["meio-orc","orc"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 For ou Con. Dano extra ao acertar com arma 1×/descanso curto ou longo e ataque ao cair a 0 PV.","pericias":0,"especializacoes":0},{"nome":"Magia do Elfo da Floresta","nomeEn":"Wood Elf Magic","categoria":"Racial","preRequisito":"Elfo da floresta","nivelMin":1,"atributosReq":[],"especiesReq":["elfo"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"Truque de Druida à escolha, Passos sem Pegadas e Passar sem Rastro 1×/descanso longo cada.","pericias":0,"especializacoes":0},{"nome":"Medo Dracônico","nomeEn":"Dragon Fear","categoria":"Racial","preRequisito":"Draconato","nivelMin":1,"atributosReq":[],"especiesReq":["draconato"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 For, Con ou Car. Troca o sopro por um rugido que amedronta inimigos próximos.","pericias":0,"especializacoes":0},{"nome":"Precisão Élfica","nomeEn":"Elven Accuracy","categoria":"Racial","preRequisito":"Elfo ou meio-elfo","nivelMin":1,"atributosReq":[],"especiesReq":["elfo"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Des, Int, Sab ou Car. Com vantagem num ataque desses atributos, rerrola um dos dados.","pericias":0,"especializacoes":0},{"nome":"Prodígio","nomeEn":"Prodigy","categoria":"Racial","preRequisito":"Meio-elfo, meio-orc ou humano","nivelMin":1,"atributosReq":[],"especiesReq":["humano","meio-elfo","meio-orc"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"Uma perícia, uma ferramenta e um idioma novos, e Especialização (bônus dobrado) numa perícia que você já tinha.","pericias":1,"especializacoes":1},{"nome":"Segunda Chance","nomeEn":"Second Chance","categoria":"Racial","preRequisito":"Halfling","nivelMin":1,"atributosReq":[],"especiesReq":["halfling"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Des, Con ou Car. Reação força quem te acertou a rerrolar o ataque, 1× por iniciativa.","pericias":0,"especializacoes":0},{"nome":"Sorte Abundante","nomeEn":"Bountiful Luck","categoria":"Racial","preRequisito":"Halfling","nivelMin":1,"atributosReq":[],"especiesReq":["halfling"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"Reação deixa um aliado próximo rerrolar um 1 natural num teste de d20.","pericias":0,"especializacoes":0},{"nome":"Teletransporte Feérico","nomeEn":"Fey Teleportation","categoria":"Racial","preRequisito":"Elfo alto","nivelMin":1,"atributosReq":[],"especiesReq":["elfo"],"fonte":"Guia de Xanathar para Todas as Coisas","repetivel":false,"resumo":"+1 Int ou Car, aprende silvano e Passo Nebuloso 1×/descanso curto ou longo.","pericias":0,"especializacoes":0},{"nome":"Adepto em Metamagia","nomeEn":"Metamagic Adept","categoria":"Geral","preRequisito":"Característica Conjuração ou Magia de Pacto","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Caldeirão de Tasha para Tudo","repetivel":false,"resumo":"Duas opções de Metamagia de Feiticeiro e 2 pontos de feitiçaria por descanso longo.","pericias":0,"especializacoes":0},{"nome":"Adepto Místico","nomeEn":"Eldritch Adept","categoria":"Geral","preRequisito":"Característica Conjuração ou Magia de Pacto","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Caldeirão de Tasha para Tudo","repetivel":false,"resumo":"Uma Invocação Mística de Bruxo cujos pré-requisitos você atenda.","pericias":0,"especializacoes":0},{"nome":"Iniciado em Artífice","nomeEn":"Artificer Initiate","categoria":"Geral","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Caldeirão de Tasha para Tudo","repetivel":false,"resumo":"Um truque e uma magia de 1º círculo de Artífice (1×/descanso longo) e proficiência com uma ferramenta de artesão.","pericias":0,"especializacoes":0},{"nome":"Iniciado em Combate","nomeEn":"Fighting Initiate","categoria":"Geral","preRequisito":"Proficiência com uma arma marcial","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Caldeirão de Tasha para Tudo","repetivel":false,"resumo":"Um talento de Estilo de Luta à escolha; pode trocar ao subir de nível.","pericias":0,"especializacoes":0},{"nome":"Pistoleiro","nomeEn":"Gunner","categoria":"Geral","preRequisito":"","nivelMin":1,"atributosReq":[],"especiesReq":[],"fonte":"Caldeirão de Tasha para Tudo","repetivel":false,"resumo":"+1 Des. Proficiência com armas de fogo, ignora recarga e sem desvantagem atirando colado.","pericias":0,"especializacoes":0}];
+const CAMPOS_AUTOMATICOS = ["classe_armadura", "iniciativa", "deslocamento",
+  "bonus_proficiencia", "percepcao_passiva", "dado_vida",
+  "atributo_conjuracao", "cd_magia", "bonus_ataque_magia"];
+const ATRIBUTO_CONJURACAO_CLASSE = { "Bardo": "carisma", "Bruxo": "carisma",
+  "Clérigo": "sabedoria", "Druida": "sabedoria", "Feiticeiro": "carisma",
+  "Mago": "inteligencia", "Paladino": "carisma", "Patrulheiro": "sabedoria" };
+function talentosUsuario(f) {
+  const l = jsonSeguro(((f || {}).dados || {}).talentos_usuario_json, []);
+  return Array.isArray(l) ? l : [];
+}
+function catalogoTalentos(f) {
+  return [...CATALOGO_TALENTOS, ...talentosUsuario(f).map(t => ({ ...t, fonte: t.fonte || "Meus conteúdos", doUsuario: true }))];
+}
+function talentosFicha(f) {
+  const d = (f && f.dados) || {};
+  const l = jsonSeguro(d.talentos_json, null);
+  if (Array.isArray(l)) return l;
+  // ficha antiga: talentos em texto livre, casa nomes com o catalogo
+  return String(d.talentos || "").split(/[\n;]/).map(x => x.trim()).filter(Boolean)
+    .map(nome => CATALOGO_TALENTOS.find(t => t.nome.toLowerCase() === nome.toLowerCase()) ||
+      { nome, categoria: "Geral", fonte: FONTE_LIVRO_JOGADOR, resumo: "", pericias: 0, especializacoes: 0 });
+}
+function salvarTalentos(f, lista) {
+  f.dados.talentos_json = JSON.stringify(lista);
+  f.dados.talentos = lista.map(t => t.nome).join("\n");
+}
+function efeitosTalentos(f) {
+  const ef = { ca: 0, iniciativa: 0, deslocamento: 0, pvPorNivel: 0,
+    pericias: 0, especializacoes: 0, alerta: false };
+  talentosFicha(f).forEach(t => {
+    const e = t.efeito || {};
+    ef.ca += parseInt(e.ca) || 0;
+    ef.iniciativa += parseInt(e.iniciativa) || 0;
+    ef.deslocamento += parseFloat(e.deslocamento) || 0;
+    ef.pvPorNivel += parseInt(e.pvPorNivel) || (t.nome === "Vigoroso" ? 2 : 0);
+    ef.pericias += Math.max(0, parseInt(t.pericias) || 0);
+    ef.especializacoes += Math.max(0, parseInt(t.especializacoes) || 0);
+    if (t.nome === "Alerta") ef.alerta = true;
+  });
+  return ef;
+}
+function avisosPreRequisitoTalento(f, t) {
+  const d = f.dados || {}, avisos = [];
+  const nivel = parseInt(d.nivel) || f.nivel || 1;
+  if ((t.nivelMin || 1) > nivel) avisos.push(`exige nível ${t.nivelMin}+ (ficha no nível ${nivel})`);
+  if (Array.isArray(t.atributosReq) && t.atributosReq.length &&
+      !t.atributosReq.some(k => (parseInt(d["atributo_" + k]) || 0) >= 13))
+    avisos.push("exige " + t.atributosReq.map(k =>
+      (ATRIBUTOS.find(([a]) => a === k) || [k, k])[1]).join(" ou ") + " 13+");
+  if (Array.isArray(t.especiesReq) && t.especiesReq.length) {
+    const especie = String(d.raca || f.raca || "").toLowerCase();
+    if (!t.especiesReq.some(e => especie.includes(String(e).toLowerCase())))
+      avisos.push("exige espécie: " + t.especiesReq.join(", "));
+  }
+  if (t.preRequisito && /conjura|magia de pacto/i.test(t.preRequisito) &&
+      !CONJURADORES.includes(d.classe || f.classe || ""))
+    avisos.push("exige característica de conjuração");
+  return avisos;
+}
+function talentosHtml(f) {
+  const escolhidos = talentosFicha(f);
+  const catalogo = catalogoTalentos(f).filter(t => fontePermitida(f, t.fonte));
+  const categorias = [...new Set(catalogo.map(t => t.categoria))];
+  const ef = efeitosTalentos(f);
+  const linhaEscolhido = (t, i) => {
+    const avisos = avisosPreRequisitoTalento(f, t);
+    return `<div class="talento-escolhido"><div>
+      <b>${esc(t.nome)}</b><span class="selo-fonte">${esc(t.fonte || FONTE_LIVRO_JOGADOR)}</span>
+      <small>${esc(t.categoria || "Geral")}${t.preRequisito ? " · Pré-requisito: " + esc(t.preRequisito) : ""}</small>
+      ${t.resumo ? `<small>${esc(t.resumo)}</small>` : ""}
+      ${avisos.length ? `<small class="aviso-regra">⚠ Pré-requisito não atendido: ${esc(avisos.join("; "))}. Fica na ficha; confira com o mestre.</small>` : ""}
+      </div><button type="button" class="btn btn-mini perigo" data-remover-talento="${i}" aria-label="Remover talento ${esc(t.nome)}">✕</button></div>`;
+  };
+  const linhaCatalogo = t => {
+    const jaTem = escolhidos.some(x => x.nome === t.nome && (x.fonte || "") === (t.fonte || ""));
+    const avisos = avisosPreRequisitoTalento(f, t);
+    return `<div class="talento-item" data-talento-nome="${esc(t.nome.toLowerCase())}" data-talento-categoria="${esc(t.categoria || "")}">
+      <div><b>${esc(t.nome)}</b><span class="selo-fonte">${esc(t.fonte || FONTE_LIVRO_JOGADOR)}</span>
+      <small>${esc(t.categoria || "Geral")}${t.preRequisito ? " · Pré-requisito: " + esc(t.preRequisito) : " · Sem pré-requisito"}${t.repetivel ? " · pode repetir" : ""}</small>
+      ${t.resumo ? `<small>${esc(t.resumo)}</small>` : ""}
+      ${avisos.length ? `<small class="aviso-regra">⚠ ${esc(avisos.join("; "))}</small>` : ""}
+      </div>
+      <span class="hub-acoes">
+        <button type="button" class="btn btn-mini" data-adicionar-talento="${esc(t.nome)}|${esc(t.fonte || "")}"${jaTem && !t.repetivel ? " disabled" : ""}>${jaTem && !t.repetivel ? "Na ficha" : "+ Adicionar"}</button>
+        ${t.doUsuario ? `<button type="button" class="btn btn-mini perigo" data-excluir-talento-usuario="${esc(t.nome)}" aria-label="Excluir talento criado ${esc(t.nome)}">Excluir</button>` : ""}
+      </span></div>`;
+  };
+  return `<div class="talentos-escolhidos">
+      ${escolhidos.length ? escolhidos.map(linhaEscolhido).join("") :
+        '<p class="muted">Nenhum talento ainda. Escolha no catálogo abaixo (comece pelo talento de origem do antecedente).</p>'}
+    </div>
+    ${ef.pericias || ef.especializacoes ? `<p class="muted">Talentos concedem <b>${ef.pericias}</b> perícia(s) proficiente(s) e <b>${ef.especializacoes}</b> especialização(ões) para marcar no bloco Perícias.</p>` : ""}
+    <div class="campos">
+      <label class="campo"><span>Buscar talento</span><input type="search" id="busca-talento" placeholder="Nome do talento…" aria-label="Buscar talento"></label>
+      <label class="campo"><span>Categoria</span><select id="filtro-categoria-talento">
+        <option value="">Todas</option>${categorias.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+      </select></label>
+    </div>
+    <div class="catalogo-talentos" id="catalogo-talentos">${catalogo.map(linhaCatalogo).join("")}</div>
+    <div class="hub-acoes" style="margin-top:12px">
+      <button type="button" class="btn" data-novo-talento>+ Criar talento meu</button>
+    </div>
+    <p class="muted">Catálogo: ${catalogo.length} talentos das fontes permitidas (resumo próprio; descrição completa no livro). Efeitos aplicados pelo app: perícias/especialização para marcar, PV do Vigoroso, iniciativa do Alerta e as propriedades dos talentos que você criar.</p>
+    <div class="campos">${campoFicha(f.dados || {}, "talentos_anotacoes", "Anotações de talentos", "textarea")}</div>`;
+}
+function filtrarCatalogoTalentos() {
+  const q = (($("busca-talento") || {}).value || "").toLowerCase();
+  const cat = ($("filtro-categoria-talento") || {}).value || "";
+  document.querySelectorAll(".talento-item").forEach(el => {
+    el.style.display = el.dataset.talentoNome.includes(q) &&
+      (!cat || el.dataset.talentoCategoria === cat) ? "" : "none";
+  });
+}
+function adicionarTalento(f, chave) {
+  if (!f) return;
+  aplicarCombateAutomatico(f);
+  const [nome, fonte] = String(chave || "").split("|");
+  const talento = catalogoTalentos(f).find(t => t.nome === nome && (t.fonte || "") === (fonte || ""));
+  if (!talento) return status("Talento não encontrado no catálogo das fontes permitidas.");
+  const lista = talentosFicha(f);
+  if (!talento.repetivel && lista.some(t => t.nome === nome)) return status(`“${nome}” já está na ficha.`);
+  const entrada = { ...talento, efeitoAplicado: {} };
+  const d = f.dados, nivel = parseInt(d.nivel) || f.nivel || 1;
+  const efeito = talento.efeito || {};
+  if (efeito.atributo && d["atributo_" + efeito.atributo] !== undefined && d["atributo_" + efeito.atributo] !== "") {
+    const antes = parseInt(d["atributo_" + efeito.atributo]) || 10;
+    const depois = Math.min(20, antes + 1);
+    d["atributo_" + efeito.atributo] = depois;
+    entrada.efeitoAplicado.atributo = { chave: efeito.atributo, valor: depois - antes };
+  }
+  const pvPorNivel = parseInt(efeito.pvPorNivel) || (nome === "Vigoroso" ? 2 : 0);
+  if (pvPorNivel && parseInt(d.pv_maximo) > 0) {
+    const ganho = pvPorNivel * nivel;
+    d.pv_maximo = parseInt(d.pv_maximo) + ganho;
+    d.pv_atual = (parseInt(d.pv_atual) || 0) + ganho;
+    entrada.efeitoAplicado.pv = ganho;
+  }
+  lista.push(entrada);
+  salvarTalentos(f, lista);
+  const avisos = avisosPreRequisitoTalento(f, talento);
+  registrarLog(f, "talento", `Talento adicionado: ${nome} (${talento.fonte || FONTE_LIVRO_JOGADOR})${avisos.length ? " — ⚠ pré-requisito não atendido: " + avisos.join("; ") : ""}.`);
+  aplicarCombateAutomatico(f);
+  agendarAutosave(); renderConteudo();
+  status(avisos.length ? `“${nome}” entrou na ficha, mas ⚠ ${avisos.join("; ")}.`
+    : `Talento “${nome}” adicionado.`);
+}
+function removerTalento(f, indice) {
+  if (!f) return;
+  const lista = talentosFicha(f);
+  const fora = lista.splice(indice, 1)[0];
+  if (!fora) return;
+  const d = f.dados, aplicado = fora.efeitoAplicado || {};
+  if (aplicado.atributo && aplicado.atributo.valor)
+    d["atributo_" + aplicado.atributo.chave] = Math.max(1,
+      (parseInt(d["atributo_" + aplicado.atributo.chave]) || 10) - aplicado.atributo.valor);
+  if (aplicado.pv && parseInt(d.pv_maximo) > 0) {
+    d.pv_maximo = Math.max(1, parseInt(d.pv_maximo) - aplicado.pv);
+    d.pv_atual = Math.min(parseInt(d.pv_atual) || 0, d.pv_maximo);
+  }
+  salvarTalentos(f, lista);
+  registrarLog(f, "talento", `Talento removido: ${fora.nome}.`);
+  aplicarCombateAutomatico(f);
+  agendarAutosave(); renderConteudo(); status(`Talento “${fora.nome}” removido.`);
+}
+function modalNovoTalento(f) {
+  if (!f) return;
+  abrirModal("Criar talento meu", `<div class="campos">
+    <label class="campo largo"><span>Nome do talento *</span><input name="nome" required placeholder="Ex.: Coração de Pedra"></label>
+    <label class="campo"><span>Categoria</span><select name="categoria">
+      <option>Origem</option><option selected>Geral</option><option>Estilo de Luta</option>
+      <option>Dádiva Épica</option><option>Racial</option><option>Do meu pacote</option></select></label>
+    <label class="campo"><span>Pré-requisito (texto)</span><input name="preRequisito" placeholder="Ex.: Nível 4+, Força 13+"></label>
+    <label class="campo"><span>Nível mínimo</span><input name="nivelMin" type="number" min="1" max="20" value="1"></label>
+    <label class="campo"><span>Atributo exigido (13+)</span><select name="atributoReq">
+      <option value="">Nenhum</option>${ATRIBUTOS.map(([k, r]) => `<option value="${k}">${r}</option>`).join("")}</select></label>
+    <label class="campo check-campo"><span>Pode repetir</span><input type="checkbox" name="repetivel"></label>
+    <label class="campo largo"><span>Resumo do que faz</span><textarea name="resumo" rows="3" placeholder="Descreva o efeito em palavras suas"></textarea></label>
+    </div>
+    <h3 class="lateral-h3">Propriedades que o talento altera</h3>
+    <div class="campos">
+    <label class="campo"><span>+1 em atributo</span><select name="efeitoAtributo">
+      <option value="">Nenhum</option>${ATRIBUTOS.map(([k, r]) => `<option value="${k}">${r}</option>`).join("")}</select></label>
+    <label class="campo"><span>Perícias proficientes que concede</span><input name="pericias" type="number" min="0" max="18" value="0"></label>
+    <label class="campo"><span>Especializações que concede</span><input name="especializacoes" type="number" min="0" max="18" value="0"></label>
+    <label class="campo"><span>PV máximos por nível</span><input name="pvPorNivel" type="number" min="0" max="10" value="0"></label>
+    <label class="campo"><span>Bônus de CA</span><input name="ca" type="number" min="-5" max="10" value="0"></label>
+    <label class="campo"><span>Bônus de iniciativa</span><input name="iniciativa" type="number" min="-5" max="10" value="0"></label>
+    <label class="campo"><span>Deslocamento extra (m)</span><input name="deslocamento" type="number" min="0" max="30" step="0.5" value="0"></label>
+    </div>
+    <p class="muted">O talento entra no catálogo desta ficha com fonte “Meus conteúdos” e fica salvo nela (vai junto no exportar JSON). Perícias e especializações você marca no bloco Perícias; os outros bônus o app soma sozinho.</p>`,
+    async dados => {
+      const nome = String(dados.nome || "").trim();
+      if (!nome) throw new Error("Dê um nome ao talento.");
+      const meus = talentosUsuario(f);
+      if (meus.some(t => t.nome.toLowerCase() === nome.toLowerCase()) ||
+          CATALOGO_TALENTOS.some(t => t.nome.toLowerCase() === nome.toLowerCase()))
+        throw new Error("Já existe um talento com esse nome no catálogo.");
+      meus.push({ nome, nomeEn: "", categoria: dados.categoria || "Geral",
+        preRequisito: String(dados.preRequisito || "").trim(),
+        nivelMin: Math.min(20, Math.max(1, parseInt(dados.nivelMin) || 1)),
+        atributosReq: dados.atributoReq ? [dados.atributoReq] : [], especiesReq: [],
+        fonte: "Meus conteúdos", repetivel: dados.repetivel === "on" || dados.repetivel === "sim",
+        resumo: String(dados.resumo || "").trim(),
+        pericias: Math.max(0, parseInt(dados.pericias) || 0),
+        especializacoes: Math.max(0, parseInt(dados.especializacoes) || 0),
+        efeito: { atributo: dados.efeitoAtributo || "",
+          pvPorNivel: parseInt(dados.pvPorNivel) || 0, ca: parseInt(dados.ca) || 0,
+          iniciativa: parseInt(dados.iniciativa) || 0,
+          deslocamento: parseFloat(dados.deslocamento) || 0 },
+        doUsuario: true });
+      f.dados.talentos_usuario_json = JSON.stringify(meus);
+      registrarLog(f, "talento", `Talento criado pelo usuário: ${nome} (fonte: Meus conteúdos).`);
+      agendarAutosave(); renderConteudo();
+      status(`Talento “${nome}” criado. Adicione pelo catálogo para usar na ficha.`);
+    }, "Criar talento");
+}
+function excluirTalentoUsuario(f, nome) {
+  if (!f) return;
+  const meus = talentosUsuario(f).filter(t => t.nome !== nome);
+  f.dados.talentos_usuario_json = JSON.stringify(meus);
+  registrarLog(f, "talento", `Talento criado excluído do catálogo: ${nome} (cópias já na ficha ficam).`);
+  agendarAutosave(); renderConteudo(); status(`Talento “${nome}” excluído do catálogo.`);
+}
+function marcarCampoManual(f, campo, valor) {
+  if (!f) return;
+  const d = f.dados = f.dados || {};
+  const manual = jsonSeguro(d.auto_manual_json, {});
+  const autoValores = jsonSeguro(d.auto_valores_json, {});
+  if (valor === "" || valor === undefined || valor === null) {
+    delete manual[campo]; delete autoValores[campo];
+  } else {
+    manual[campo] = true; delete autoValores[campo];
+  }
+  d.auto_manual_json = JSON.stringify(manual);
+  d.auto_valores_json = JSON.stringify(autoValores);
+}
+function aplicarCombateAutomatico(f) {
+  if (!f) return;
+  const d = f.dados = f.dados || {};
+  const classe = d.classe || f.classe || "";
+  const nivel = Math.min(20, Math.max(1, parseInt(d.nivel) || f.nivel || 1));
+  const prof = 2 + Math.floor((nivel - 1) / 4);
+  const ef = efeitosTalentos(f);
+  const especie = especieCatalogo(d.raca || f.raca || "");
+  const textoEquip = [d.armaduras, d.equipamentos, d.armas,
+    ...itensLista(d).map(i => i.nome)].join(" ").toLowerCase();
+  const dex = modNum(d.atributo_destreza);
+  let ca = null;
+  if (/placa|plate/.test(textoEquip)) ca = 18;
+  else if (/cota de malha|chain mail/.test(textoEquip)) ca = 16;
+  else if (/camis[aã]o de malha|chain shirt/.test(textoEquip)) ca = 13 + Math.min(2, dex);
+  else if (/couro batido|studded/.test(textoEquip)) ca = 12 + dex;
+  else if (/armadura de couro|couro\b|leather/.test(textoEquip)) ca = 11 + dex;
+  else if (classe === "Bárbaro") ca = 10 + dex + modNum(d.atributo_constituicao);
+  else if (classe === "Monge") ca = 10 + dex + modNum(d.atributo_sabedoria);
+  else if (d.atributo_destreza !== undefined && d.atributo_destreza !== "") ca = 10 + dex;
+  if (ca !== null && /escudo|shield/.test(textoEquip)) ca += 2;
+  if (ca !== null) ca += ef.ca;
+  const atributoConj = d.atributo_conjuracao || ATRIBUTO_CONJURACAO_CLASSE[classe] || "";
+  const classes = classesFicha(f);
+  const calculados = {
+    classe_armadura: ca,
+    iniciativa: (d.atributo_destreza === undefined || d.atributo_destreza === "") ? null
+      : dex + (ef.alerta ? prof : 0) + ef.iniciativa,
+    deslocamento: especie ? String(especie.deslocamento + ef.deslocamento).replace(".", ",") + " m" : null,
+    bonus_proficiencia: prof,
+    percepcao_passiva: 10 + modNum(d.atributo_sabedoria) +
+      (d["pericia_Perceção"] === "sim" ? prof * (d["especializacao_Perceção"] === "sim" ? 2 : 1) : 0),
+    dado_vida: classes.length ? classes.map(c => `${c.nivel}d${c.dado}`).join(" + ") : null,
+    atributo_conjuracao: ATRIBUTO_CONJURACAO_CLASSE[classe] || null,
+    cd_magia: atributoConj ? 8 + prof + modNum(d["atributo_" + atributoConj]) : null,
+    bonus_ataque_magia: atributoConj ? prof + modNum(d["atributo_" + atributoConj]) : null,
+  };
+  const manual = jsonSeguro(d.auto_manual_json, {});
+  const autoValores = jsonSeguro(d.auto_valores_json, {});
+  let mudouRegistro = false;
+  CAMPOS_AUTOMATICOS.forEach(campo => {
+    const calculado = calculados[campo];
+    if (calculado === null || calculado === undefined) return;
+    const atual = d[campo];
+    if (manual[campo]) {
+      if (atual === "" || atual === undefined) { delete manual[campo]; mudouRegistro = true; }
+      else return;
+    }
+    if (atual === "" || atual === undefined || String(atual) === String(autoValores[campo]) ||
+        String(atual) === String(calculado)) {
+      d[campo] = calculado;
+      if (String(autoValores[campo]) !== String(calculado)) { autoValores[campo] = calculado; mudouRegistro = true; }
+    } else if (autoValores[campo] === undefined) {
+      // valor preexistente sem registro: foi digitado pelo usuario, nao sobrescreve
+      manual[campo] = true; mudouRegistro = true;
+    } else {
+      d[campo] = calculado; autoValores[campo] = calculado; mudouRegistro = true;
+    }
+  });
+  if (mudouRegistro) {
+    d.auto_manual_json = JSON.stringify(manual);
+    d.auto_valores_json = JSON.stringify(autoValores);
+  }
+  // PV inicial calculado preenche quando vazio (configuracao da ficha)
+  const cfg = configFicha(f);
+  if (cfg.pvInicial === "calculado" && nivel === 1 && DADO_VIDA_CLASSE[classe]) {
+    const esperado = DADO_VIDA_CLASSE[classe] + modNum(d.atributo_constituicao) + ef.pvPorNivel;
+    const registrado = jsonSeguro(d.auto_valores_json, {});
+    if (!(parseInt(d.pv_maximo) > 0) || parseInt(d.pv_maximo) === registrado.pv_maximo_calc) {
+      const estavaCheio = !(parseInt(d.pv_atual) > 0) || parseInt(d.pv_atual) === parseInt(d.pv_maximo);
+      d.pv_maximo = esperado;
+      if (estavaCheio) d.pv_atual = esperado;
+      registrado.pv_maximo_calc = esperado;
+      d.auto_valores_json = JSON.stringify(registrado);
+    }
+  }
+}
+
 
 // ---------- entrada / login (padrão existente) ----------
 async function mostrarApp() {
@@ -3594,7 +4124,13 @@ $("sair").onclick = () => {
   if (token && window.google) google.accounts.oauth2.revoke(token);
   token = null; location.href = location.pathname;
 };
-$("alternar-sidebar").onclick = () => document.body.classList.toggle("sidebar-recolhida");
+$("alternar-sidebar").onclick = () => {
+  const recolhida = document.body.classList.toggle("sidebar-recolhida");
+  const btn = $("alternar-sidebar");
+  btn.title = recolhida ? "Expandir menu" : "Recolher menu";
+  btn.setAttribute("aria-label", btn.title);
+  btn.querySelector(".rotulo").textContent = btn.title;
+};
 $("abrir-sidebar").onclick = () => document.body.classList.toggle("sidebar-aberta");
 function agendarRenovacao(expiraEm) {
   if (renovacaoTimer) clearTimeout(renovacaoTimer);
